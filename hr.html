@@ -148,7 +148,7 @@ function render(){
 
 /* 通用筛选条 */
 const empSel=()=>`<select onchange="ST.emp=this.value;render()"><option value="">全部员工</option>${scope().map(e=>`<option value="${e.id}" ${ST.emp===e.id?'selected':''}>${esc(e.name)}</option>`).join('')}</select>`;
-const deptSel=()=>isHR()?`<select onchange="ST.dept=this.value;render()"><option value="">全部部门</option>${depts().map(d=>`<option ${ST.dept===d?'selected':''}>${d}</option>`).join('')}</select>`:'';
+const deptSel=()=>isHR()?`<select onchange="ST.dept=this.value;render()"><option value="">全部部门</option>${depts().map(d=>`<option value="${esc(d)}" ${ST.dept===d?'selected':''}>${d}</option>`).join('')}</select>`:'';
 const monthIn=()=>`<input type="month" value="${ST.month}" max="${today.slice(0,7)}" onchange="ST.month=this.value||ST.month;render()">`;
 const list=()=>scope().filter(e=>(!ST.dept||e.dept===ST.dept)&&(!ST.emp||e.id===ST.emp));
 
@@ -238,12 +238,13 @@ P.ot=()=>{
 
 /* ===== 审批 ===== */
 const TYPE={leave:'🏖️ 请假申请',overtime:'⏰ 加班申请',fix:'📝 补卡申请'};
+const typeLabel=q=>q.type==='leave'&&/缺席/.test(q.kind||'')?'🚫 缺席申请':TYPE[q.type];
 function detail(q){if(q.type==='leave')return `${q.kind} ${q.date}${q.to!==q.date?' ~ '+q.to:''}（${q.days}天）`;if(q.type==='overtime')return `${q.date} 加班 ${q.hours} 小时`;return `${q.date} 补${q.ptype==='in'?'上班':'下班'}卡 ${q.time}`}
 function prog(q){const steps=q.type==='overtime'?['pm']:['pm','hr'],e=DB.emp(q.empId);const order=['提交'].concat(steps.map(s=>s==='pm'?'主管':'HR'),['完成']);
   const cur=q.status==='pm'?1:q.status==='hr'?(steps.length>1?2:1):order.length-1;
   return `<div class="prog">${order.map((o,i)=>`<i class="${q.status==='no'&&i===(q.history.length?q.history.length:1)?'x':q.status==='ok'||i<cur?'d':i===cur?'cur':''}">${o}</i>`).join('→')} ${q.status==='no'?'<i class="x">已拒绝</i>':''}</div>`}
 function apvCard(q){const e=DB.emp(q.empId),can=DB.canDecide(q,me);
-  return `<div class="apv"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><div><b>${TYPE[q.type]}</b> · ${av(e)}${esc(e.name)} <span class="tag">${e.dept}</span><br><span>${esc(detail(q))}</span><br><span class="hint">原因：${esc(q.reason)} · 提交于 ${new Date(q.created).toLocaleDateString()}</span></div><div style="text-align:right">${chip(q.status)} <span class="hint">${DB.stepName[q.status]}</span></div></div>
+  return `<div class="apv"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><div><b>${typeLabel(q)}</b> · ${av(e)}${esc(e.name)} <span class="tag">${e.dept}</span><br><span>${esc(detail(q))}</span><br><span class="hint">原因：${esc(q.reason)} · 提交于 ${new Date(q.created).toLocaleDateString()}</span></div><div style="text-align:right">${chip(q.status)} <span class="hint">${DB.stepName[q.status]}</span></div></div>
   <div style="margin-top:8px" class="prog">${prog(q)}</div>${q.history.map(h=>`<div class="hint">${h.act==='ok'?'✅':'❌'} ${esc(nm(h.by))} ${h.act==='ok'?'批准':'拒绝'}${h.comment?'：'+esc(h.comment):''}</div>`).join('')}
   ${can?`<div style="margin-top:8px"><button class="btn ok s" onclick="decide('${q.id}',true)">批准</button> <button class="btn r s" onclick="decide('${q.id}',false)">拒绝</button></div>`:''}</div>`}
 async function decide(id,ok){try{if(ok){await DB.decide(id,me.id,true,'');render();notify('已批准')}else ask('拒绝申请','拒绝原因（可不填）',async c=>{try{await DB.decide(id,me.id,false,c);render();notify('已拒绝')}catch(e){notify(e.message)}})}catch(e){notify(e.message)}}
@@ -326,7 +327,7 @@ function staffModal(id){const e=id?DB.emp(id):null,mg=DB.allEmployees().filter(x
   <label>姓名<input id="sName" value="${e?esc(e.name):''}"></label>
   <label>头像照片（可不填）<span style="display:flex;gap:10px;align-items:center">${e?av(e):''}<input type="file" id="sPhoto" accept="image/*" style="flex:1">${e&&e.avatar?`<button type="button" class="btn s g" onclick="DB.setAvatar('${id}',null).then(()=>{closeModal();render()}).catch(x=>notify(x.message))">移除照片</button>`:''}</span></label>
   ${e?`<label>邮箱（不能改）<input value="${esc(e.email)}" disabled></label>`:`<label>登录邮箱<input id="sMail" type="email"></label><label>临时密码（至少8位）<input id="sPw" type="text" value="${Math.random().toString(36).slice(2,6)+Math.random().toString(36).slice(2,6).toUpperCase()+'7'}"></label>`}
-  <label>部门<input id="sDept" value="${e?esc(e.dept):''}" list="deptList"><datalist id="deptList">${depts().map(d=>`<option>${esc(d)}</option>`).join('')}</datalist></label>
+  <label>部门<input id="sDept" value="${e?esc(e.dept):''}" list="deptList"><datalist id="deptList">${depts().map(d=>`<option value="${esc(d)}"></option>`).join('')}</datalist></label>
   <label>角色<select id="sRole">${['employee','manager','hr'].map(r=>`<option value="${r}" ${e&&e.role===r?'selected':''}>${roleName[r]}</option>`).join('')}</select></label>
   <label>直属主管<select id="sMgr"><option value="">（无）</option>${mg.map(m=>`<option value="${m.id}" ${e&&e.managerId===m.id?'selected':''}>${esc(m.name)}</option>`).join('')}</select></label>
   <label>默认班次<select id="sShift">${DB.shifts().map(s=>`<option value="${s.id}" ${e&&e.shiftId===s.id?'selected':''}>${esc(s.name)} ${s.start}-${s.end}</option>`).join('')}</select></label>

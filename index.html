@@ -114,6 +114,7 @@ body{margin:0;background:#dfe6f0;font-family:-apple-system,"PingFang SC","Micros
         <button class="qa" onclick="go('history')"><i>🗓️</i>打卡记录</button>
         <button class="qa" onclick="go('schedule')"><i>📆</i>我的排班</button>
         <button class="qa" onclick="form('leave')"><i>🏖️</i>请假申请</button>
+        <button class="qa" onclick="form('absence')"><i>🚫</i>缺席申请</button>
         <button class="qa" onclick="form('overtime')"><i>⏰</i>加班申请</button>
         <button class="qa" onclick="form('fix')"><i>📝</i>补卡申请</button>
         <button class="qa" onclick="go('requests')"><i>📋</i>我的申请<em id="qaN" style="display:none"></em></button>
@@ -126,7 +127,7 @@ body{margin:0;background:#dfe6f0;font-family:-apple-system,"PingFang SC","Micros
   <section class="page" id="history"><h2>打卡记录（近30天）</h2><div id="histList"></div></section>
   <section class="page" id="schedule"><h2>我的排班</h2><div class="card" id="schList"></div></section>
   <section class="page" id="requests"><h2>我的申请</h2>
-    <div style="display:flex;gap:8px;margin-bottom:12px"><button class="btn b" style="flex:1;padding:10px" onclick="form('leave')">申请请假</button><button class="btn b" style="flex:1;padding:10px" onclick="form('overtime')">申请加班</button><button class="btn b" style="flex:1;padding:10px" onclick="form('fix')">申请补卡</button></div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px"><button class="btn b" style="flex:1 1 40%;padding:10px" onclick="form('leave')">申请请假</button><button class="btn b" style="flex:1 1 40%;padding:10px" onclick="form('absence')">申请缺席</button><button class="btn b" style="flex:1 1 40%;padding:10px" onclick="form('overtime')">申请加班</button><button class="btn b" style="flex:1 1 40%;padding:10px" onclick="form('fix')">申请补卡</button></div>
     <div id="reqList"></div></section>
   <section class="page" id="settings">
     <h2>设置</h2>
@@ -197,9 +198,10 @@ function renderHist(){const t=ymd(new Date());let h='';
   $('histList').innerHTML=h||'<p style="color:#7b8496">还没有打卡记录</p>'}
 function renderSch(){const t=ymd(new Date());let h='';for(let i=0;i<14;i++){const d=addDays(t,i),sh=DB.shiftOf(me.id,d);h+=`<div class="sch"><span>${d.slice(5)} ${wk[dow(d)]}${i===0?' (今天)':''}</span><b style="color:${sh?sh.color:'#7b8496'}">${sh?`${sh.name} ${sh.start}-${sh.end}`:'休息'}</b></div>`}$('schList').innerHTML=h}
 const TYPE={leave:'🏖️ 请假申请',overtime:'⏰ 加班申请',fix:'📝 补卡申请'};
+const typeLabel=q=>q.type==='leave'&&/缺席/.test(q.kind||'')?'🚫 缺席申请':TYPE[q.type];
 function detail(q){if(q.type==='leave')return `${q.kind} ${q.date}${q.to!==q.date?' ~ '+q.to:''}（${q.days}天）`;if(q.type==='overtime')return `${q.date} 加班${q.hours}小时`;return `${q.date} 补${q.ptype==='in'?'上班':'下班'}卡 ${q.time}`}
 function renderReq(){const L=DB.requests().filter(q=>q.empId===me.id);
-  $('reqList').innerHTML=L.map(q=>`<div class="card"><div class="hd"><span>${TYPE[q.type]}</span><span class="chip c-${q.status}">${DB.stepName[q.status]}</span></div>${esc(detail(q))}<span class="sub">原因：${esc(q.reason)}</span>${q.history.map(h=>`<span class="sub">${h.act==='ok'?'✅':'❌'} ${esc(DB.emp(h.by).name)} ${h.act==='ok'?'批准':'拒绝'}${h.comment?'：'+esc(h.comment):''}</span>`).join('')}</div>`).join('')||'<p style="color:#7b8496">还没有申请</p>'}
+  $('reqList').innerHTML=L.map(q=>`<div class="card"><div class="hd"><span>${typeLabel(q)}</span><span class="chip c-${q.status}">${DB.stepName[q.status]}</span></div>${esc(detail(q))}<span class="sub">原因：${esc(q.reason)}</span>${q.history.map(h=>`<span class="sub">${h.act==='ok'?'✅':'❌'} ${esc(DB.emp(h.by).name)} ${h.act==='ok'?'批准':'拒绝'}${h.comment?'：'+esc(h.comment):''}</span>`).join('')}</div>`).join('')||'<p style="color:#7b8496">还没有申请</p>'}
 function setAv(el,e){if(e.avatar){el.style.backgroundImage='url('+e.avatar+')';el.textContent=''}else{el.style.backgroundImage='';el.textContent=e.name[0].toUpperCase()}}
 async function pickAvatar(inp){const f=inp.files[0];if(!f)return;try{const d=await DB.resizeImage(f);await DB.setAvatar(me.id,d);render();toast('头像已更新','')}catch(e){toast('没成功',e.message,true)}inp.value=''}
 function renderSet(){setAv($('avSet'),me);$('langBtn').textContent=I18N.lang==='en'?'切换到中文':'Switch to English';$('acctInfo').textContent=me.name+' · '+me.email;
@@ -211,13 +213,14 @@ async function showPhoto(id){try{const p=await DB.photo(id);$('sheetBody').inner
 /* ---------- 申请表单 ---------- */
 function form(type){
   const t=ymd(new Date());let h='';
-  if(type==='leave')h=`<h3>🏖️ 请假申请</h3><div class="f"><label>假别<select id="fKind"><option>年假</option><option>病假</option><option>事假</option></select></label><label>从<input type="date" id="fFrom" value="${addDays(t,1)}"></label><label>到<input type="date" id="fTo" value="${addDays(t,1)}"></label><label>原因<input id="fWhy"></label></div>`;
+  if(type==='leave')h=`<h3>🏖️ 请假申请</h3><div class="f"><label>假别<select id="fKind"><option value="年假">年假</option><option value="病假">病假</option><option value="事假">事假</option></select></label><label>从<input type="date" id="fFrom" value="${addDays(t,1)}"></label><label>到<input type="date" id="fTo" value="${addDays(t,1)}"></label><label>原因<input id="fWhy"></label></div>`;
+  if(type==='absence')h=`<h3>🚫 缺席申请</h3><div class="f"><label>缺席类型<select id="fKind"><option value="紧急缺席">紧急缺席</option><option value="无薪缺席">无薪缺席</option><option value="其他缺席">其他缺席</option></select></label><label>从<input type="date" id="fFrom" value="${t}"></label><label>到<input type="date" id="fTo" value="${t}"></label><label>原因<input id="fWhy"></label></div>`;
   if(type==='overtime')h=`<h3>⏰ 加班申请</h3><div class="f"><label>加班日期<input type="date" id="fDate" value="${t}"></label><label>加班多久<select id="fHrs">${[.5,1,1.5,2,3,4,5,6].map(x=>`<option value="${x}">${x} 小时</option>`).join('')}</select></label><label>原因<input id="fWhy"></label></div>`;
   if(type==='fix')h=`<h3>📝 补卡申请</h3><div class="f"><label>哪一天<input type="date" id="fDate" value="${prevWork(t)}" max="${t}"></label><label>补哪一个<select id="fType"><option value="in">上班卡</option><option value="out">下班卡</option></select></label><label>应该打卡的时间<input type="time" id="fTime" value="09:00"></label><label>原因<input id="fWhy" placeholder="例如：忘记打卡"></label></div>`;
   $('sheetBody').innerHTML=h+`<p style="display:flex;gap:10px"><button class="btn g" style="background:#e8eef7;color:#333" onclick="$('sheet').classList.remove('show')">取消</button><button class="btn b" style="flex:1" onclick="submitForm('${type}')">提交</button></p>`;$('sheet').classList.add('show')}
 let submitting=false;
-async function submitForm(type){if(submitting)return;const why=$('fWhy').value.trim();if(!why)return toast('请填写原因','',true);let o={type,empId:me.id,reason:why};
-  if(type==='leave'){const a=$('fFrom').value,b=$('fTo').value;if(!a||!b||b<a)return toast('日期不对','结束日期不能早于开始日期',true);let n=0;for(let d=a;d<=b;d=addDays(d,1))if(!DB.isOffDay(d))n++;Object.assign(o,{kind:$('fKind').value,date:a,to:b,days:Math.max(1,n)})}
+async function submitForm(type){if(submitting)return;const why=$('fWhy').value.trim();if(!why)return toast('请填写原因','',true);let o={type:type==='absence'?'leave':type,empId:me.id,reason:why};
+  if(type==='leave'||type==='absence'){const a=$('fFrom').value,b=$('fTo').value;if(!a||!b||b<a)return toast('日期不对','结束日期不能早于开始日期',true);let n=0;for(let d=a;d<=b;d=addDays(d,1))if(!DB.isOffDay(d))n++;Object.assign(o,{kind:$('fKind').value,date:a,to:b,days:Math.max(1,n)})}
   if(type==='overtime')Object.assign(o,{date:$('fDate').value,hours:+$('fHrs').value});
   if(type==='fix')Object.assign(o,{date:$('fDate').value,ptype:$('fType').value,time:$('fTime').value});
   submitting=true;try{const q=await DB.addRequest(o);$('sheet').classList.remove('show');toast('已提交',DB.stepName[q.status]);go('requests')}catch(e){toast('提交没成功',e.message,true)}finally{submitting=false}}
