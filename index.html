@@ -103,6 +103,12 @@ body{margin:0;background:#dfe6f0;font-family:-apple-system,"PingFang SC","Micros
 .bulk{position:sticky;bottom:78px;display:flex;gap:10px;padding:8px 0}.bulk .btn{flex:1;padding:12px}.btn.rj{background:#fff;color:var(--ink);border:1px solid #cdd5e3}.btn.ok{background:var(--green)}
 .lnk{border:0;background:none;color:var(--blue);padding:4px 0;font:inherit;font-size:13px}
 .att{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.addp{width:56px;height:56px;border-radius:12px;background:#e9eef6;display:grid;place-items:center;font-size:26px;cursor:pointer}.th{position:relative}.th img{width:56px;height:56px;border-radius:10px;object-fit:cover}.th b{position:absolute;top:-6px;right:-6px;background:var(--red);color:#fff;border-radius:50%;width:18px;height:18px;font-size:12px;display:grid;place-items:center}
+.timerow{display:flex;align-items:flex-end;justify-content:space-between;margin:6px 6px 0}.timerow .big{margin:0}
+.dt{text-align:right;color:#fff;font-size:12.5px;line-height:1.35;text-shadow:0 1px 3px #0003}.dt b{display:block;font-size:17px}
+.back{border:0;background:none;color:var(--blue);font:inherit;font-size:15px;padding:0 0 10px;cursor:pointer}
+.gtitle{margin:22px 0 10px;font-size:15px;color:var(--mute);font-weight:600}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}.stats .card{margin:0;text-align:left}.stats small{color:var(--mute);font-size:12px;display:block}.stats b{font-size:19px}
+.ymbar{display:flex;justify-content:space-between;align-items:center;margin:2px 0 12px}.ymbar button{border:0;background:#e9eef6;border-radius:10px;width:38px;height:34px;font-size:18px}
 </style>
 </head>
 <body>
@@ -118,7 +124,7 @@ body{margin:0;background:#dfe6f0;font-family:-apple-system,"PingFang SC","Micros
       </div>
       <div class="where" id="where"></div>
       <div class="status" id="status"></div>
-      <div class="big" id="big">--:--</div>
+      <div class="timerow"><div class="big" id="big">--:--</div><div class="dt"><b id="dtWd"></b><span id="dtFull"></span></div></div>
     </div>
     <div class="btns">
       <button class="cbtn s wifi" onclick="wifi()" aria-label="WiFi打卡">📶</button>
@@ -135,14 +141,16 @@ body{margin:0;background:#dfe6f0;font-family:-apple-system,"PingFang SC","Micros
     <div class="sec">
       <h3>快捷功能</h3>
       <div class="grid">
-        <button class="qa" onclick="go('history')"><i>🗓️</i>打卡记录</button>
-        <button class="qa" onclick="go('schedule')"><i>📆</i>我的排班</button>
-        <button class="qa" onclick="openLeave('sum')"><i>🏖️</i>请假中心</button>
-        <button class="qa" id="qaAppr" onclick="openLeave('appr')" style="display:none"><i>✅</i>审批<em id="qaApprN" style="display:none"></em></button>
-        <button class="qa" onclick="form('absence')"><i>🚫</i>缺席申请</button>
-        <button class="qa" onclick="form('overtime')"><i>⏰</i>加班申请</button>
-        <button class="qa" onclick="form('fix')"><i>📝</i>补卡申请</button>
-        <button class="qa" onclick="go('requests')"><i>📋</i>我的申请<em id="qaN" style="display:none"></em></button>
+        <button class="qa" onclick="go('history')"><i>🕘</i>打卡记录</button>
+        <button class="qa" onclick="go('att')"><i>📊</i>考勤数据</button>
+        <button class="qa" onclick="openLeave('sum')"><i>🏖️</i>请假中心<em id="qaApprN" style="display:none"></em></button>
+        <button class="qa" onclick="go('ot')"><i>⏰</i>加班</button>
+        <button class="qa" onclick="openSoon('claim')"><i>🧾</i>报销</button>
+        <button class="qa" onclick="openSoon('payslip')"><i>💵</i>工资单</button>
+        <button class="qa" onclick="openSoon('memo')"><i>📣</i>HR 通告</button>
+      </div>
+      <div class="gtitle">管理与设置</div>
+      <div class="grid">
         <a class="qa" id="adminLink" href="hr.html" style="display:none;text-decoration:none"><i>🖥️</i>主管后台</a>
         <button class="qa" onclick="go('settings')"><i>⚙️</i>设置</button>
       </div>
@@ -155,10 +163,18 @@ body{margin:0;background:#dfe6f0;font-family:-apple-system,"PingFang SC","Micros
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px"><button class="btn b" style="flex:1 1 40%;padding:10px" onclick="openLeave('apply')">申请请假</button><button class="btn b" style="flex:1 1 40%;padding:10px" onclick="form('absence')">申请缺席</button><button class="btn b" style="flex:1 1 40%;padding:10px" onclick="form('overtime')">申请加班</button><button class="btn b" style="flex:1 1 40%;padding:10px" onclick="form('fix')">申请补卡</button></div>
     <div id="reqList"></div></section>
   <section class="page" id="leave">
+    <button class="back" onclick="go('home')">‹ 首页</button>
     <div class="lvh"><div class="avatar" id="lvAv" style="width:48px;height:48px;font-size:20px;flex:none"></div><div><b id="lvName"></b><span class="sub" id="lvSub"></span></div></div>
     <div class="tabs" id="lvTabs"></div>
     <div id="lvBody"></div>
   </section>
+  <section class="page" id="att"><button class="back" onclick="go('home')">‹ 首页</button><h2>考勤数据</h2>
+    <div class="ymbar"><button onclick="atMonth(-1)">‹</button><b id="atYM"></b><button onclick="atMonth(1)">›</button></div>
+    <div id="atBody"></div></section>
+  <section class="page" id="ot"><button class="back" onclick="go('home')">‹ 首页</button><h2>加班</h2>
+    <div class="ymbar"><button onclick="otMonth(-1)">‹</button><b id="otYM"></b><button onclick="otMonth(1)">›</button></div>
+    <div id="otBody"></div></section>
+  <section class="page" id="soon"><button class="back" onclick="go('home')">‹ 首页</button><div id="soonBody"></div></section>
   <section class="page" id="settings">
     <h2>设置</h2>
     <div class="set"><b>语言 / Language</b><p></p><button class="btn b w" id="langBtn" onclick="I18N.toggle()"></button></div>
@@ -195,8 +211,8 @@ let me=null;
 let curPage='home';
 
 let tt;function toast(t,s,err){$('tT').textContent=t;$('tS').textContent=s||'';$('tIc').textContent=err?'!':'✓';$('toast').classList.toggle('err',!!err);$('toast').classList.add('show');clearTimeout(tt);tt=setTimeout(()=>$('toast').classList.remove('show'),3800)}
-function go(p){curPage=p;['home','history','schedule','requests','leave','settings'].forEach(x=>$(x).style.display=x===p?'block':'none');
-  document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===(p==='leave'?'requests':p)));render();scrollTo(0,0)}
+function go(p){curPage=p;['home','history','schedule','requests','leave','att','ot','soon','settings'].forEach(x=>$(x).style.display=x===p?'block':'none');
+  document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===(p==='leave'?'requests':['att','ot','soon'].includes(p)?'home':p)));render();scrollTo(0,0)}
 
 /* ---------- 画面 ---------- */
 function render(){
@@ -214,10 +230,11 @@ function render(){
   $('tOut').textContent=s.outT?hm(s.outT):'—';
   $('tHrs').textContent=s.workMin?`${Math.floor(s.workMin/60)}小时${pad(s.workMin%60)}分`:'—';
   const mine=DB.requests().filter(q=>q.empId===me.id&&(q.status==='pm'||q.status==='hr')).length;
-  [$('bellN'),$('qaN')].forEach(x=>{x.style.display=mine?'':'none';x.textContent=mine});
+  [$('bellN')].forEach(x=>{x.style.display=mine?'':'none';x.textContent=mine});
+  const loc=I18N.lang==='en'?'en-GB':'zh-CN';$('dtWd').textContent=d.toLocaleDateString(loc,{weekday:'long'});$('dtFull').textContent=d.toLocaleDateString(loc,{year:'numeric',month:'long',day:'numeric'});
   $('adminLink').style.display=me.role!=='employee'?'':'none';
-  const ap=DB.requests().filter(q=>DB.canDecide(q,me)).length;$('qaAppr').style.display=me.role!=='employee'?'':'none';$('qaApprN').style.display=ap?'':'none';$('qaApprN').textContent=ap;
-  if(curPage==='history')renderHist();if(curPage==='schedule')renderSch();if(curPage==='requests')renderReq();if(curPage==='leave')renderLeave();if(curPage==='settings')renderSet();
+  const ap=DB.requests().filter(q=>DB.canDecide(q,me)).length;$('qaApprN').style.display=ap&&me.role!=='employee'?'':'none';$('qaApprN').textContent=ap;
+  if(curPage==='history')renderHist();if(curPage==='schedule')renderSch();if(curPage==='requests')renderReq();if(curPage==='leave')renderLeave();if(curPage==='att')renderAtt();if(curPage==='ot')renderOT();if(curPage==='soon')renderSoon();if(curPage==='settings')renderSet();
 }
 setInterval(async()=>{if(me&&!$('cam').classList.contains('show')&&!$('sheet').classList.contains('show')){try{await DB.reload()}catch(e){}render()}},30000);
 
@@ -227,7 +244,8 @@ function renderHist(){const t=ymd(new Date());let h='';
      (s.recs.map(r=>`<div class="rec">${r.hasPhoto?`<button onclick="showPhoto('${r.id}')" style="border:0;background:#eef2f9;border-radius:50%;width:36px;height:36px;font-size:16px">📷</button>`:''}<div style="flex:1"><b>${r.type==='in'?'🟢 上班':'🔴 下班'} ${hm(new Date(r.t))}</b><span class="sub">${esc(r.method)}${r.dist?' · '+r.dist+'米':''}${r.face?' · 人脸✓':''}${r.source==='assist'?' · 主管协助':''}${r.source==='fix'?' · 补卡':''}</span></div></div>`).join('')||`<span class="sub">没有打卡记录${s.status==='缺勤'?'，可以提交补卡申请':''}</span>`)+
      (s.late||s.early||s.otOk?`<span class="sub" style="margin-top:6px">${s.late?`迟到${s.late}分钟 `:''}${s.early?`早退${s.early}分钟 `:''}${s.otOk?`加班${(s.otOk/60).toFixed(1)}小时`:''}</span>`:'')+`</div>`}
   $('histList').innerHTML=h||'<p style="color:#7b8496">还没有打卡记录</p>'}
-function renderSch(){const t=ymd(new Date());let h='';for(let i=0;i<14;i++){const d=addDays(t,i),sh=DB.shiftOf(me.id,d);h+=`<div class="sch"><span>${d.slice(5)} ${wk[dow(d)]}${i===0?' (今天)':''}</span><b style="color:${sh?sh.color:'#7b8496'}">${sh?`${sh.name} ${sh.start}-${sh.end}`:'休息'}</b></div>`}$('schList').innerHTML=h}
+function schHtml(){const t=ymd(new Date());let h='';for(let i=0;i<14;i++){const d=addDays(t,i),sh=DB.shiftOf(me.id,d);h+=`<div class="sch"><span>${d.slice(5)} ${wk[dow(d)]}${i===0?' (今天)':''}</span><b style="color:${sh?sh.color:'#7b8496'}">${sh?`${sh.name} ${sh.start}-${sh.end}`:'休息'}</b></div>`}return h}
+function renderSch(){$('schList').innerHTML=schHtml()}
 const TYPE={leave:'🏖️ 请假申请',overtime:'⏰ 加班申请',fix:'📝 补卡申请'};
 const typeLabel=q=>q.type==='leave'&&/缺席/.test(q.kind||'')?'🚫 缺席申请':TYPE[q.type];
 function detail(q){if(q.type==='leave')return `${q.kind} ${q.date}${q.to!==q.date?' ~ '+q.to:''}（${q.days}天）`;if(q.type==='overtime')return `${q.date} 加班${q.hours}小时`;return `${q.date} 补${q.ptype==='in'?'上班':'下班'}卡 ${q.time}`}
@@ -275,7 +293,7 @@ function lvCal(){loadLvCal();
   <div class="hd2"><span>${LV.sel}</span><span>${day.length?`当天 ${day.length} 位员工请假`:'当天没有人请假'}</span></div>`+
   Object.entries(by).map(([dp,rs])=>`<div class="card"><div class="grp">${esc(dp)}</div>${rs.map(r=>`<div class="lr"><div><b>${esc(r.name)}</b>${r.empNo?` <small style="display:inline">${esc(r.empNo)}</small>`:''}<small>${esc(r.kind)}</small></div><div style="text-align:right"><small>${fmtD(r.days||0)} 天</small><span class="chip c-${r.status==='ok'?'ok':'pm'}">${r.status==='ok'?'已批准':'申请中'}</span></div></div>`).join('')}</div>`).join('')}
 function lvApply(){const t=ymd(new Date());
-  return `<div class="card"><div class="f"><label>假别<select id="lvKind" onchange="lvHint()">${DB.LEAVE_KINDS.map(k=>`<option value="${k}">${k}</option>`).join('')}</select></label>
+  return `<div class="card"><div class="f"><label>假别<select id="lvKind" onchange="lvHint()"><optgroup label="请假">${DB.LEAVE_KINDS.map(k=>`<option value="${k}">${k}</option>`).join('')}</optgroup><optgroup label="缺席">${['紧急缺席','无薪缺席','其他缺席'].map(k=>`<option value="${k}">${k}</option>`).join('')}</optgroup></select></label>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label>从<input type="date" id="lvFrom" value="${addDays(t,1)}" onchange="lvHint()"></label><label>到<input type="date" id="lvTo" value="${addDays(t,1)}" onchange="lvHint()"></label></div>
   <div class="sub" id="lvInfo"></div>
   <label>原因<textarea id="lvWhy" rows="3" placeholder="例如：发烧，需要休息"></textarea></label>
@@ -307,12 +325,41 @@ function lvHist(){const L=DB.requests().filter(q=>q.empId===me.id&&q.type==='lea
   return L.map(q=>`<div class="card"><div class="hd"><span>${typeLabel(q)}</span><span class="chip c-${q.status}">${DB.stepName[q.status]}</span></div>${esc(detail(q))}<span class="sub">原因：${esc(q.reason)}</span>${q.attachCount?`<button class="lnk" onclick="viewAttach('${q.id}')">📎 附件 (${q.attachCount})</button>`:''}${q.history.map(h=>`<span class="sub">${h.act==='ok'?'✅':'❌'} ${esc((DB.emp(h.by)||{}).name||'')} ${h.act==='ok'?'批准':'拒绝'}${h.comment?'：'+esc(h.comment):''}</span>`).join('')}</div>`).join('')||'<p class="sub">还没有请假记录</p>'}
 async function viewAttach(id){try{const a=await DB.attachments(id);$('sheetBody').innerHTML=`<h3>附件</h3>${a.map(x=>`<p style="text-align:center"><img src="${x}" style="max-width:100%;border-radius:12px"></p>`).join('')||'<p class="sub">没有附件</p>'}<p><button class="btn b w" onclick="$('sheet').classList.remove('show')">关闭</button></p>`;$('sheet').classList.add('show')}catch(e){toast('打不开',e.message,true)}}
 
+/* ---------- 考勤数据 / 加班 / 即将推出 ---------- */
+const AT={ym:ymd(new Date()).slice(0,7)},OTM={ym:ymd(new Date()).slice(0,7)};
+function shiftYM(ym,d){const [y,m]=ym.split('-').map(Number),n=new Date(y,m-1+d,1);return n.getFullYear()+'-'+pad(n.getMonth()+1)}
+function monthDatesFor(ym){const [y,m]=ym.split('-').map(Number),last=ym+'-'+pad(new Date(y,m,0).getDate()),today=ymd(new Date()),end=last>today?today:last,out=[];for(let d=ym+'-01';d<=end;d=addDays(d,1))out.push(d);return out}
+const ymLabel=ym=>{const [y,m]=ym.split('-');return `${y} 年 ${+m} 月`};
+function atMonth(d){AT.ym=shiftYM(AT.ym,d);renderAtt()}
+function otMonth(d){OTM.ym=shiftYM(OTM.ym,d);renderOT()}
+const hrs=m=>(m/60).toFixed(1);
+function renderAtt(){
+  $('atYM').textContent=ymLabel(AT.ym);
+  const ds=monthDatesFor(AT.ym),st=DB.stats(me.id,ds),card=(k,v)=>`<div class="card"><small>${k}</small><b>${v}</b></div>`;
+  const rows=ds.slice().reverse().map(d=>({d,s:DB.summary(me.id,d)})).filter(x=>!['休息','未开始','未上班'].includes(x.s.status));
+  $('atBody').innerHTML=`<div class="stats">${card('实到',`${st.present} / ${st.due} 天`)}${card('出勤率',Math.round(st.rate*100)+'%')}${card('迟到',`${st.late} 次（${st.lateMin} 分钟）`)}${card('早退',`${st.early} 次`)}${card('缺勤',`${st.absent} 天`)}${card('请假',`${st.leave} 天`)}${card('漏打卡',`${st.miss} 次`)}${card('总工时',`${hrs(st.workMin)} 小时`)}${card('加班（已批准）',`${hrs(st.otOk)} 小时`)}</div>
+  <button class="btn b w" style="margin-bottom:14px" onclick="form('fix')">📝 补卡申请</button>
+  <div class="card"><div class="hd"><span>每日明细</span></div>${rows.map(({d,s})=>`<div class="sch"><span>${d.slice(5)} ${wk[dow(d)]}<span class="sub">${s.inT?hm(s.inT):'—'} – ${s.outT?hm(s.outT):'—'}${s.workMin?' · '+hrs(s.workMin)+' h':''}</span></span><span class="chip c-${s.status}">${s.status}</span></div>`).join('')||'<span class="sub">这个月还没有记录</span>'}</div>
+  <div class="card"><div class="hd"><span>我的排班（未来 14 天）</span></div>${schHtml()}</div>`}
+function renderOT(){
+  $('otYM').textContent=ymLabel(OTM.ym);
+  const ds=monthDatesFor(OTM.ym),st=DB.stats(me.id,ds),mine=DB.requests().filter(q=>q.empId===me.id&&q.type==='overtime'),card=(k,v)=>`<div class="card"><small>${k}</small><b>${v}</b></div>`;
+  const miss=ds.filter(d=>{const s=DB.summary(me.id,d);return s.otRaw>0&&s.otOk===0&&!mine.some(q=>q.date===d&&q.status!=='no')}).reverse();
+  $('otBody').innerHTML=`<div class="stats">${card('系统检测到的超时',`${hrs(st.otRaw)} 小时`)}${card('加班（已批准）',`${hrs(st.otOk)} 小时`)}</div>
+  <button class="btn b w" style="margin-bottom:14px" onclick="form('overtime')">⏰ 加班申请</button>
+  ${miss.length?`<div class="card"><div class="hd"><span>超时下班，还没申请加班</span></div>${miss.map(d=>{const s=DB.summary(me.id,d);return `<div class="sch"><span>${d.slice(5)} ${wk[dow(d)]}<span class="sub">${hrs(s.otRaw)} 小时</span></span><button class="lnk" onclick="form('overtime','${d}')">申请</button></div>`}).join('')}</div>`:''}
+  <div class="card"><div class="hd"><span>我的加班申请</span></div>${mine.map(q=>`<div class="sch"><span>${q.date} · ${q.hours} 小时<span class="sub">原因：${esc(q.reason)}</span></span><span class="chip c-${q.status}">${DB.stepName[q.status]}</span></div>`).join('')||'<span class="sub">还没有申请</span>'}</div>`}
+const SOON={claim:['🧾','报销','提交报销申请，查看报销额度和进度。'],payslip:['💵','工资单','每个月在这里查看自己的工资单。'],memo:['📣','HR 通告','公司和 HR 发布的通告会显示在这里。']};
+let SOONK='claim';
+function openSoon(k){SOONK=k;go('soon')}
+function renderSoon(){const x=SOON[SOONK];$('soonBody').innerHTML=`<div class="card" style="text-align:center;padding:34px 16px"><div style="font-size:46px">${x[0]}</div><h3 style="margin:10px 0 6px">${x[1]}</h3><span class="sub">${x[2]}</span><p><span class="chip" style="background:#f08a1f;padding:4px 12px;font-size:13px">即将推出</span></p></div>`}
+
 /* ---------- 申请表单 ---------- */
-function form(type){
+function form(type,date){
   const t=ymd(new Date());let h='';
   if(type==='leave')h=`<h3>🏖️ 请假申请</h3><div class="f"><label>假别<select id="fKind"><option value="年假">年假</option><option value="病假">病假</option><option value="事假">事假</option></select></label><label>从<input type="date" id="fFrom" value="${addDays(t,1)}"></label><label>到<input type="date" id="fTo" value="${addDays(t,1)}"></label><label>原因<input id="fWhy"></label></div>`;
   if(type==='absence')h=`<h3>🚫 缺席申请</h3><div class="f"><label>缺席类型<select id="fKind"><option value="紧急缺席">紧急缺席</option><option value="无薪缺席">无薪缺席</option><option value="其他缺席">其他缺席</option></select></label><label>从<input type="date" id="fFrom" value="${t}"></label><label>到<input type="date" id="fTo" value="${t}"></label><label>原因<input id="fWhy"></label></div>`;
-  if(type==='overtime')h=`<h3>⏰ 加班申请</h3><div class="f"><label>加班日期<input type="date" id="fDate" value="${t}"></label><label>加班多久<select id="fHrs">${[.5,1,1.5,2,3,4,5,6].map(x=>`<option value="${x}">${x} 小时</option>`).join('')}</select></label><label>原因<input id="fWhy"></label></div>`;
+  if(type==='overtime')h=`<h3>⏰ 加班申请</h3><div class="f"><label>加班日期<input type="date" id="fDate" value="${date||t}"></label><label>加班多久<select id="fHrs">${[.5,1,1.5,2,3,4,5,6].map(x=>`<option value="${x}">${x} 小时</option>`).join('')}</select></label><label>原因<input id="fWhy"></label></div>`;
   if(type==='fix')h=`<h3>📝 补卡申请</h3><div class="f"><label>哪一天<input type="date" id="fDate" value="${prevWork(t)}" max="${t}"></label><label>补哪一个<select id="fType"><option value="in">上班卡</option><option value="out">下班卡</option></select></label><label>应该打卡的时间<input type="time" id="fTime" value="09:00"></label><label>原因<input id="fWhy" placeholder="例如：忘记打卡"></label></div>`;
   $('sheetBody').innerHTML=h+`<p style="display:flex;gap:10px"><button class="btn g" style="background:#e8eef7;color:#333" onclick="$('sheet').classList.remove('show')">取消</button><button class="btn b" style="flex:1" onclick="submitForm('${type}')">提交</button></p>`;$('sheet').classList.add('show')}
 let submitting=false;

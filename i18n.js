@@ -8,6 +8,7 @@ const CJK=/[㐀-鿿＀-￯　-〿]/;
 
 /* 1) 整段文字完全相同时用这张表 */
 const EXACT={
+'考勤数据':'Attendance data','打卡记录':'Clock History','加班申请':'Overtime request','报销':'Claim','工资单':'Payslip','HR 通告':'HR Memo','管理与设置':'Manage & settings','即将推出':'Coming soon','缺席':'Absence','请假':'Leave','实到':'Attended','总工时':'Total hours','加班（已批准）':'Overtime (approved)','系统检测到的超时':'Overtime detected','每日明细':'Daily details','我的排班（未来 14 天）':'My schedule (next 14 days)','超时下班，还没申请加班':'Worked late, no overtime request yet','我的加班申请':'My overtime requests','这个月还没有记录':'No records this month','还没有申请':'No requests yet','申请':'Request','加班':'Overtime',
 '入职日期':'Hire date','未填':'Not set','不满 2 年':'Under 2 years','满 2 年':'2+ years','满 5 年':'5+ years','年假（天/年）':'Annual leave (days/yr)','病假（天/年）':'Sick leave (days/yr)','工龄(年)':'Service (yrs)','未填入职日期':'Hire date not set','显示我的团队':'Show my team',
 '天数':'Days',
 '工号':'Employee No.','请假日历':'Leave calendar','假期余额表':'Leave balance report','批量批准':'Bulk approve','批量拒绝':'Bulk reject','年假总数':'Annual total','年假已用':'Annual used','年假待批':'Annual pending','年假剩余':'Annual left','病假总数':'Sick total','病假已用':'Sick used','病假待批':'Sick pending','病假剩余':'Sick left','其他已休天数':'Other days taken','这一天没有人请假':'No one on leave this day','类型':'Type',
@@ -19,7 +20,7 @@ const EXACT={
 '请假申请':'Leave request','申请请假':'Leave','申请加班':'Overtime','申请补卡':'Make-up punch',
 '员工打卡':'Staff Clock-in','HR 考勤后台':'HR Attendance Console','首页':'Home','记录':'History','申请':'Requests','设置':'Settings',
 '正常':'Normal','迟到':'Late','早退':'Left early','迟到早退':'Late & left early','缺勤':'Absent','漏打卡':'Missed punch','未到岗':'Not arrived','请假':'On leave','休息':'Rest day','上班中':'Working','未上班':'Not started','未开始':'Upcoming','休息日出勤':'Rest-day work',
-'你好':'Hello','快捷功能':'Quick access','打卡记录':'Clock history','我的排班':'My schedule','加班申请':'Overtime request','补卡申请':'Make-up punch request','我的申请':'My requests','主管后台':'Supervisor console',
+'你好':'Hello','快捷功能':'Quick access','打卡记录':'Clock History','我的排班':'My schedule','加班申请':'Overtime request','补卡申请':'Make-up punch request','我的申请':'My requests','主管后台':'Supervisor Console',
 '加班':'Overtime','补卡':'Make-up punch','我的账号':'My account','修改密码':'Change password','退出登录':'Log out','办公室打卡范围':'Office clock-in area',
 '请看着镜头':'Look at the camera','拍一张自拍作为打卡证明':'Take a selfie as proof of clock-in','取消':'Cancel','拍照打卡':'Take photo & clock','摄像头还没准备好，等一下':'Camera not ready yet, please wait',
 '今天班次':"Today's shift",'今天上班':'Clocked in today','今天下班':'Clocked out today','今天已工作':'Worked today','上班':'Clock in','下班':'Clock out','日班':'Day shift','早班':'Early shift','晚班':'Night shift','新班次':'New shift',
@@ -37,6 +38,7 @@ const EXACT={
 
 /* 2) 句子/词组：在一段文字里按"长的先换"替换 */
 const PH=[
+['提交报销申请，查看报销额度和进度。','Submit expense claims and track your claim balance and progress.'],['每个月在这里查看自己的工资单。','View your payslip here every month.'],['公司和 HR 发布的通告会显示在这里。','Notices from the company and HR will appear here.'],['‹ 首页','‹ Home'],
 ['入职日期（用来按工龄计算年假、病假）','Hire date (used to work out leave by years of service)'],['年假、病假的天数，按入职年数计算（默认是马来西亚法定标准，可以按你们公司的规定修改）。要先在「员工管理」里填每位员工的入职日期。','Annual and sick leave days depend on years of service (defaults follow the Malaysian statutory minimum; change them to match your company policy). Fill in each employee’s hire date under Staff first.'],['HR 还没有填你的入职日期，暂时按工龄不满 2 年计算','HR has not entered your hire date yet, so under-2-years rules apply for now'],
 ['假期余额表','Leave balance report'],
 ['工号（员工编号，可不填）','Employee No. (optional)'],['年假天数（每年）','Annual leave days (per year)'],['病假天数（每年）','Sick leave days (per year)'],['橙色数字 = 当天请假（含申请中）的人数。点一天看名单。','Orange number = people on leave that day (including pending). Click a day to see the list.'],['没有人请假','No one on leave'],['请先勾选要处理的申请','Please tick the requests first'],['批量批准','Bulk approve'],['批量拒绝','Bulk reject'],
@@ -93,6 +95,7 @@ const PH=[
 ];
 /* 3) 带数字/名字的句子：正则 */
 const RX=[
+[/(\d+) 次（(\d+) 分钟）/g,'$1 times ($2 min)'],[/(\d+) 次/g,'$1 times'],
 [/工龄 (\d+) 年/g,'Service $1 yr'],
 [/共 (\d+) 人请假/g,'$1 on leave'],[/(已批准|已拒绝) (\d+) 张/g,(m,a,n)=>(a==='已批准'?'Approved ':'Rejected ')+n],
 [/(\d{4}) 年 (\d+) 月/g,(m,y,mo)=>['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+mo-1]+' '+y],[/(\d{4}) 年度/g,'$1 leave year'],[/当天 (\d+) 位员工请假/g,'$1 on leave that day'],[/本次 (\d+(?:\.\d+)?) 天/g,'This request: $1 d'],[/，?(年假|病假)还剩 (\S+?) 天/g,(m,k,n)=>', '+(k==='病假'?'sick':'annual')+' leave left: '+n+' d'],[/。⚠️ 假期余额不足/g,'. ⚠️ Not enough balance'],[/(\d+) 张/g,'$1 request(s)'],[/(\d+(?:\.\d+)?) 天/g,'$1 d'],
@@ -141,7 +144,7 @@ function tr(s){
   out=out.trim();const r=lead+out+trail;cache.set(s,r);return r}
 
 /* 把页面上的文字换成英文 */
-const ATTRS=['placeholder','title','aria-label','alt'];
+const ATTRS=['placeholder','title','aria-label','alt','label'];
 function fix(n){
   if(n.nodeType===3){const p=n.parentNode&&n.parentNode.nodeName;if(p==='SCRIPT'||p==='STYLE'||p==='TEXTAREA')return;const v=n.nodeValue;if(CJK.test(v)){const t=tr(v);if(t!==v)n.nodeValue=t}return}
   if(n.nodeType!==1||n.nodeName==='SCRIPT'||n.nodeName==='STYLE')return;
