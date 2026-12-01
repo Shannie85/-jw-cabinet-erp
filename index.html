@@ -265,13 +265,13 @@ function lvSum(){return `<div class="seg"><button class="${LV.sub==='bal'?'on':'
 function lvBal(){const B=DB.leaveBalance(me.id),yr=new Date().getFullYear();
   const card=(name,x)=>`<div class="card"><div class="hd"><span>${name}</span><span class="big2">${fmtD(x.left)}<small> 天剩余</small></span></div><div class="pbar"><i style="width:${Math.min(100,x.total?(x.used+x.pending)/x.total*100:0)}%"></i></div><span class="sub">全年 ${fmtD(x.total)} 天 · 已用 ${fmtD(x.used)} 天 · 待批准 ${fmtD(x.pending)} 天</span></div>`;
   const oth=Object.entries(B.other).map(([k,v])=>`<div class="sch"><span>${esc(k)}</span><b>${fmtD(v)} 天</b></div>`).join('');
-  return `<p class="sub" style="margin:4px 2px 10px">${yr} 年度</p>`+card('🏖️ 年假',B.annual)+card('🤒 病假',B.medical)+(oth?`<div class="card"><div class="hd"><span>其他已休假期</span></div>${oth}</div>`:'')}
+  return `<p class="sub" style="margin:4px 2px 10px">${yr} 年度 · ${B.years==null?'HR 还没有填你的入职日期，暂时按工龄不满 2 年计算':'工龄 '+B.years+' 年'}</p>`+card('🏖️ 年假',B.annual)+card('🤒 病假',B.medical)+(oth?`<div class="card"><div class="hd"><span>其他已休假期</span></div>${oth}</div>`:'')}
 function lvCal(){loadLvCal();
   const g=monthGrid(LV.ym),today=ymd(new Date()),list=LV.all?LV.cal:LV.cal.filter(r=>r.empId===me.id),on=d=>list.some(r=>r.date<=d&&d<=r.to),[y,m]=LV.ym.split('-');
   const day=list.filter(r=>r.date<=LV.sel&&LV.sel<=r.to),by={};day.forEach(r=>(by[r.dept||'—']=by[r.dept||'—']||[]).push(r));
   return `<div class="card"><div class="calhd"><button onclick="lvMonth(-1)">‹</button><b>${y} 年 ${+m} 月</b><button onclick="lvMonth(1)">›</button></div>
   <div class="cal7">${['日','一','二','三','四','五','六'].map(x=>`<div class="wd">${x}</div>`).join('')}${g.map(d=>`<button class="dc ${d.slice(0,7)===LV.ym?'':'dim'} ${on(d)?'has':''} ${d===LV.sel?'sel':''} ${d===today?'tdy':''}" onclick="lvPick('${d}')">${d.slice(8)}</button>`).join('')}</div></div>
-  <label class="chk" style="margin:4px 2px"><input type="checkbox" ${LV.all?'checked':''} onchange="LV.all=this.checked;LV.drawn='';renderLeave()"> 显示全部员工</label>
+  ${me.role==='employee'?'':`<label class="chk" style="margin:4px 2px"><input type="checkbox" ${LV.all?'checked':''} onchange="LV.all=this.checked;LV.drawn='';renderLeave()"> ${me.role==='hr'?'显示全部员工':'显示我的团队'}</label>`}
   <div class="hd2"><span>${LV.sel}</span><span>${day.length?`当天 ${day.length} 位员工请假`:'当天没有人请假'}</span></div>`+
   Object.entries(by).map(([dp,rs])=>`<div class="card"><div class="grp">${esc(dp)}</div>${rs.map(r=>`<div class="lr"><div><b>${esc(r.name)}</b>${r.empNo?` <small style="display:inline">${esc(r.empNo)}</small>`:''}<small>${esc(r.kind)}</small></div><div style="text-align:right"><small>${fmtD(r.days||0)} 天</small><span class="chip c-${r.status==='ok'?'ok':'pm'}">${r.status==='ok'?'已批准':'申请中'}</span></div></div>`).join('')}</div>`).join('')}
 function lvApply(){const t=ymd(new Date());

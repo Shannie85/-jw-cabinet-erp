@@ -16,7 +16,7 @@ const isOffDay=d=>{const w=dow(d);return w===0||(w===6&&!(S.cfg.satFrom&&d>=S.cf
 const prevWork=d=>{let x=addDays(d,-1);while(isOffDay(x))x=addDays(x,-1);return x};
 const PRESENT=['正常','迟到','早退','迟到早退','漏打卡','上班中','休息日出勤'];
 const stepName={pm:'待主管审批',hr:'待HR审批',ok:'已批准',no:'已拒绝'};
-let S={employees:[],shifts:[],schedule:{},records:[],requests:[],audit:[],office:null,cfg:{grace:5,otMin:30,otMult:1.5}};
+let S={employees:[],shifts:[],schedule:{},records:[],requests:[],audit:[],office:null,cfg:{grace:5,otMin:30,otMult:1.5,satFrom:'',annualTiers:[8,12,16],medTiers:[14,18,22]}};
 let idx={},meId=null;
 const must=({data,error})=>{if(error){const m=error.message||String(error);throw new Error(/duplicate key/.test(m)&&/email/.test(m)?'这个邮箱已经注册过了':/duplicate key/.test(m)&&/emp_no/.test(m)?'这个工号已经有人用了':m)}return data};
 const normT=t=>new Date(t).toISOString();
@@ -37,11 +37,11 @@ async function reload(){
     fetchAll(()=>sb.from('requests').select('id,type,emp_id,date,to_date,days,kind,hours,ptype,time,reason,status,history,created_at,attach_count').order('created_at',{ascending:false})),
     sb.from('audit').select('*').order('t',{ascending:false}).limit(300).then(r=>r.error?[]:r.data)]);
   const rate={};co.forEach(c=>rate[c.emp_id]=+c.rate);
-  S.employees=pr.map(p=>({id:p.id,name:p.name,dept:p.dept,role:p.role,managerId:p.manager_id,shiftId:p.shift_id,rate:rate[p.id]||0,email:p.email,active:p.active,avatar:p.avatar||null,clockMode:p.clock_mode||'office',empNo:p.emp_no||''}));
+  S.employees=pr.map(p=>({id:p.id,name:p.name,dept:p.dept,role:p.role,managerId:p.manager_id,shiftId:p.shift_id,rate:rate[p.id]||0,email:p.email,active:p.active,avatar:p.avatar||null,clockMode:p.clock_mode||'office',empNo:p.emp_no||'',hireDate:p.hire_date||''}));
   S.shifts=sh.map(s=>({id:s.id,name:s.name,start:s.start_time,end:s.end_time,color:s.color}));
   S.schedule={};so.forEach(o=>{(S.schedule[o.emp_id]=S.schedule[o.emp_id]||{})[o.work_date]=o.code});
   const st={};se.forEach(x=>st[x.key]=x.value);
-  S.office=st.office||null;S.cfg=Object.assign({grace:5,otMin:30,otMult:1.5,satFrom:'',annualDays:14,medDays:14},st.cfg||{});
+  S.office=st.office||null;S.cfg=Object.assign({grace:5,otMin:30,otMult:1.5,satFrom:'',annualTiers:[8,12,16],medTiers:[14,18,22]},st.cfg||{});if(!Array.isArray(S.cfg.annualTiers)||S.cfg.annualTiers.length<3)S.cfg.annualTiers=[8,12,16];if(!Array.isArray(S.cfg.medTiers)||S.cfg.medTiers.length<3)S.cfg.medTiers=[14,18,22];
   S.records=pu.map(r=>({id:r.id,empId:r.emp_id,type:r.type,t:normT(r.t),method:r.method,dist:r.dist,face:r.face,hasPhoto:r.has_photo,lat:r.lat==null?null:+r.lat,lng:r.lng==null?null:+r.lng,source:r.source,byId:r.by_id,note:r.note}));
   S.requests=rq.map(q=>({id:q.id,type:q.type,empId:q.emp_id,date:q.date,to:q.to_date||q.date,days:q.days,kind:q.kind,hours:q.hours==null?null:+q.hours,ptype:q.ptype,time:q.time,reason:q.reason,status:q.status,history:q.history||[],created:q.created_at,attachCount:q.attach_count||0}));
   S.audit=au.map(a=>({id:a.id,t:a.t,byId:a.by_id,action:a.action,detail:a.detail}));
@@ -133,18 +133,22 @@ async function setOffice(o){must(await sb.from('settings').upsert({key:'office',
 async function saveCfg(c){const v=Object.assign({},S.cfg,c);must(await sb.from('settings').upsert({key:'cfg',value:v}));S.cfg=v}
 async function createUser(o){const uid=must(await sb.rpc('hr_create_user',{p_email:o.email,p_password:o.password,p_name:o.name,p_dept:o.dept,p_role:o.role,p_manager:o.managerId||null,p_shift:o.shiftId||'A',p_rate:o.rate||0}));await reload();return uid}
 async function updateUser(id,o){
-  must(await sb.from('profiles').update({name:o.name,dept:o.dept,role:o.role,manager_id:o.managerId||null,shift_id:o.shiftId,active:o.active,clock_mode:o.clockMode,emp_no:(o.empNo||'').trim()||null}).eq('id',id));
+  must(await sb.from('profiles').update({name:o.name,dept:o.dept,role:o.role,manager_id:o.managerId||null,shift_id:o.shiftId,active:o.active,clock_mode:o.clockMode,emp_no:(o.empNo||'').trim()||null,hire_date:o.hireDate||null}).eq('id',id));
   must(await sb.from('compensation').upsert({emp_id:id,rate:o.rate||0}));await reload()}
 /* ---------- 请假：余额、日历、附件 ---------- */
 const LEAVE_KINDS=['年假','紧急年假','病假','事假','无薪假'];
 const POOL={annual:['年假','紧急年假'],medical:['病假']};
+/* 工龄 → 年假、病假天数（马来西亚法定标准：不满2年 / 满2年 / 满5年；天数可在后台「设置」里改） */
+function serviceYears(e,onDate){if(!e||!e.hireDate)return null;const h=new Date(e.hireDate+'T12:00'),t=new Date((onDate||ymd(new Date()))+'T12:00');
+  let y=t.getFullYear()-h.getFullYear();if(t.getMonth()<h.getMonth()||(t.getMonth()===h.getMonth()&&t.getDate()<h.getDate()))y--;return Math.max(0,y)}
+function entitlement(e){const y=serviceYears(e),i=y==null||y<2?0:y<5?1:2;return {years:y,tier:i,annual:+S.cfg.annualTiers[i]||0,medical:+S.cfg.medTiers[i]||0}}
 function leaveBalance(id,year){
   const y=String(year||new Date().getFullYear());
   const rs=S.requests.filter(q=>q.type==='leave'&&q.empId===id&&String(q.date).slice(0,4)===y&&q.status!=='no');
   const sum=(kinds,st)=>rs.filter(q=>kinds.includes(q.kind)&&st.includes(q.status)).reduce((a,q)=>a+(q.days||0),0);
   const mk=(kinds,total)=>{const used=sum(kinds,['ok']),pending=sum(kinds,['pm','hr']);return {total,used,pending,left:total-used-pending}};
   const other={};rs.filter(q=>![...POOL.annual,...POOL.medical].includes(q.kind)&&q.status==='ok').forEach(q=>other[q.kind]=(other[q.kind]||0)+(q.days||0));
-  return {annual:mk(POOL.annual,+S.cfg.annualDays||0),medical:mk(POOL.medical,+S.cfg.medDays||0),other}}
+  const en=entitlement(emp(id));return {annual:mk(POOL.annual,en.annual),medical:mk(POOL.medical,en.medical),other,years:en.years,tier:en.tier}}
 async function leaveCalendar(from,to){const d=must(await sb.rpc('leave_calendar',{p_from:from,p_to:to}));
   return d.map(r=>({empId:r.emp_id,name:r.name,dept:r.dept,empNo:r.emp_no||'',kind:r.kind,date:r.date,to:r.to_date,days:r.days,status:r.status}))}
 async function attachments(rid){const d=must(await sb.from('requests').select('attachments').eq('id',rid).single());return d.attachments||[]}
@@ -213,6 +217,6 @@ async function logout(){await sb.auth.signOut();location.reload()}
 
 return {boot,logout,reload,me,emp,isOffDay,employees:()=>S.employees.filter(e=>e.active),allEmployees:()=>S.employees,shifts:()=>S.shifts,S:()=>S,
   shiftOf,shiftCode,summary,stats,nextType,punch,photo,addRecord,editRecord,deleteRecord,addRequest,decide,canDecide,stepName,
-  setShift,setShifts,saveShift,addShift,setOffice,saveCfg,createUser,updateUser,setPassword,changeMyPassword,setClockMode,freePunch,setAvatar,resizeImage,compressImage,decideMany,leaveBalance,leaveCalendar,attachments,LEAVE_KINDS,
+  setShift,setShifts,saveShift,addShift,setOffice,saveCfg,createUser,updateUser,setPassword,changeMyPassword,setClockMode,freePunch,setAvatar,resizeImage,compressImage,decideMany,serviceYears,entitlement,leaveBalance,leaveCalendar,attachments,LEAVE_KINDS,
   records:()=>S.records,requests:()=>S.requests,cfg:()=>S.cfg,office:()=>S.office,PRESENT,
   util:{pad,ymd,addDays,at,hm,dow,prevWork}}})();

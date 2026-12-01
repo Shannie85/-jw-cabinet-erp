@@ -8,6 +8,7 @@ const CJK=/[㐀-鿿＀-￯　-〿]/;
 
 /* 1) 整段文字完全相同时用这张表 */
 const EXACT={
+'入职日期':'Hire date','未填':'Not set','不满 2 年':'Under 2 years','满 2 年':'2+ years','满 5 年':'5+ years','年假（天/年）':'Annual leave (days/yr)','病假（天/年）':'Sick leave (days/yr)','工龄(年)':'Service (yrs)','未填入职日期':'Hire date not set','显示我的团队':'Show my team',
 '天数':'Days',
 '工号':'Employee No.','请假日历':'Leave calendar','假期余额表':'Leave balance report','批量批准':'Bulk approve','批量拒绝':'Bulk reject','年假总数':'Annual total','年假已用':'Annual used','年假待批':'Annual pending','年假剩余':'Annual left','病假总数':'Sick total','病假已用':'Sick used','病假待批':'Sick pending','病假剩余':'Sick left','其他已休天数':'Other days taken','这一天没有人请假':'No one on leave this day','类型':'Type',
 '概览':'Overview','审批':'Approve','历史':'History','请假中心':'Leave','假期余额':'Leave balance','请假日历':'Leave calendar','紧急年假':'Urgent annual leave','无薪假':'Unpaid leave','申请中':'Applied','全选':'Select all','显示全部员工':'Show all employees','其他已休假期':'Other leave taken','当天没有人请假':'No one on leave that day','清除全部':'Clear all','提交申请':'Submit request','确定拒绝':'Confirm reject',
@@ -36,6 +37,7 @@ const EXACT={
 
 /* 2) 句子/词组：在一段文字里按"长的先换"替换 */
 const PH=[
+['入职日期（用来按工龄计算年假、病假）','Hire date (used to work out leave by years of service)'],['年假、病假的天数，按入职年数计算（默认是马来西亚法定标准，可以按你们公司的规定修改）。要先在「员工管理」里填每位员工的入职日期。','Annual and sick leave days depend on years of service (defaults follow the Malaysian statutory minimum; change them to match your company policy). Fill in each employee’s hire date under Staff first.'],['HR 还没有填你的入职日期，暂时按工龄不满 2 年计算','HR has not entered your hire date yet, so under-2-years rules apply for now'],
 ['假期余额表','Leave balance report'],
 ['工号（员工编号，可不填）','Employee No. (optional)'],['年假天数（每年）','Annual leave days (per year)'],['病假天数（每年）','Sick leave days (per year)'],['橙色数字 = 当天请假（含申请中）的人数。点一天看名单。','Orange number = people on leave that day (including pending). Click a day to see the list.'],['没有人请假','No one on leave'],['请先勾选要处理的申请','Please tick the requests first'],['批量批准','Bulk approve'],['批量拒绝','Bulk reject'],
 ['紧急缺席','Emergency absence'],['无薪缺席','Unpaid absence'],['其他缺席','Other absence'],['紧急年假','Urgent annual leave'],['无薪假','Unpaid leave'],
@@ -91,6 +93,7 @@ const PH=[
 ];
 /* 3) 带数字/名字的句子：正则 */
 const RX=[
+[/工龄 (\d+) 年/g,'Service $1 yr'],
 [/共 (\d+) 人请假/g,'$1 on leave'],[/(已批准|已拒绝) (\d+) 张/g,(m,a,n)=>(a==='已批准'?'Approved ':'Rejected ')+n],
 [/(\d{4}) 年 (\d+) 月/g,(m,y,mo)=>['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+mo-1]+' '+y],[/(\d{4}) 年度/g,'$1 leave year'],[/当天 (\d+) 位员工请假/g,'$1 on leave that day'],[/本次 (\d+(?:\.\d+)?) 天/g,'This request: $1 d'],[/，?(年假|病假)还剩 (\S+?) 天/g,(m,k,n)=>', '+(k==='病假'?'sick':'annual')+' leave left: '+n+' d'],[/。⚠️ 假期余额不足/g,'. ⚠️ Not enough balance'],[/(\d+) 张/g,'$1 request(s)'],[/(\d+(?:\.\d+)?) 天/g,'$1 d'],
 [/你离(.+?)还有约(\d+)米，需要在(\d+)米内才能打卡/g,'You are about $2 m from $1. You must be within $3 m to clock in'],
