@@ -109,6 +109,8 @@ body{margin:0;background:#dfe6f0;font-family:-apple-system,"PingFang SC","Micros
 .gtitle{margin:22px 0 10px;font-size:15px;color:var(--mute);font-weight:600}
 .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}.stats .card{margin:0;text-align:left}.stats small{color:var(--mute);font-size:12px;display:block}.stats b{font-size:19px}
 .ymbar{display:flex;justify-content:space-between;align-items:center;margin:2px 0 12px}.ymbar button{border:0;background:#e9eef6;border-radius:10px;width:38px;height:34px;font-size:18px}
+.scan{background:#eef6ff;border:1px dashed #9cc7f7;border-radius:14px;padding:12px;display:grid;gap:8px;margin-bottom:12px}.scan b{font-size:15px}
+.sbtns{display:grid;grid-template-columns:1fr 1fr;gap:8px}.sbtn{display:block;text-align:center;padding:11px 6px;border-radius:12px;background:var(--blue);color:#fff;font-weight:600;font-size:14px;cursor:pointer}.sbtn.alt{background:#fff;color:var(--blue);border:1px solid #9cc7f7}.sbtn input{display:none}
 </style>
 </head>
 <body>
@@ -353,6 +355,7 @@ function clSum(){const ms=ymd(new Date()).slice(0,7),ys=ms.slice(0,4),L=myClaims
   <button class="btn b w" onclick="clTab('new')">＋ 新增报销</button>`}
 function clNew(){const t=ymd(new Date()),T=DB.claimTypes();
   return `<div class="card"><div class="f">
+  <div class="scan"><b>📷 自动扫描收据</b><span class="sub">拍一张清楚、平整的收据，系统会自动填写日期、收据号码、金额和税额。请核对后再提交。</span><div class="sbtns"><label class="sbtn">📷 拍照扫描<input type="file" accept="image/*" capture="environment" onchange="clScan(this)"></label><label class="sbtn alt">🖼️ 从相册选择<input type="file" accept="image/*" onchange="clScan(this)"></label></div><span class="sub" id="clScanMsg"></span></div>
   <label>费用类别 *<select id="clGroup" onchange="clGroupChange()">${T.map(x=>`<option value="${esc(x.group)}">${esc(x.group)}</option>`).join('')}</select></label>
   <label>费用项目 *<select id="clItem"></select></label>
   <label>收据日期<input type="date" id="clDate" value="${t}" max="${t}"></label>
@@ -362,7 +365,6 @@ function clNew(){const t=ymd(new Date()),T=DB.claimTypes();
   <label>可报销金额 RM *<input id="clPay" type="number" step="0.01" min="0" inputmode="decimal" oninput="CL.payManual=true"></label>
   <label>备注（可不填）<input id="clRem"></label>
   <div style="color:var(--mute);font-size:13px">附件（收据照片）</div><div class="att" id="clAtt"></div>
-  <label style="display:block;text-align:center;padding:11px;border-radius:12px;background:#e8eef7;color:#1d2433;font-weight:600;cursor:pointer;font-size:15px">📷 拍收据<input type="file" accept="image/*" capture="environment" style="display:none" onchange="clAddFiles(this)"></label>
   </div><button class="btn b w" style="margin-top:12px" onclick="clSubmit()">提交报销</button>`}
 function clGroupChange(){const T=DB.claimTypes(),g=T.find(x=>x.group===$('clGroup').value)||T[0];$('clItem').innerHTML=(g?g.names:[]).map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('')}
 function clCalc(){if(!CL.payManual)$('clPay').value=((+$('clAmt').value||0)+(+$('clGst').value||0)).toFixed(2)}
@@ -370,6 +372,73 @@ function clAttDraw(){$('clAtt').innerHTML=CL.files.map((f,i)=>`<span class="th">
 function clDelFile(i){CL.files.splice(i,1);clAttDraw()}
 async function clAddFiles(inp){try{for(const f of [...inp.files]){if(CL.files.length>=3)break;CL.files.push(await DB.compressImage(f))}
   if(CL.files.reduce((a,x)=>a+x.length,0)>650000){CL.files.pop();toast('附件太大','请少选几张，或选小一点的照片',true)}}catch(e){toast('没成功',e.message,true)}inp.value='';clAttDraw()}
+/* ---------- 自动扫描收据（在手机里识别，照片不会发给任何外部服务） ---------- */
+function parseReceipt(raw){
+  const lines=String(raw||'').split(/\r?\n/).map(l=>l.replace(/\s+/g,' ').trim()).filter(Boolean);
+  const clean=l=>l.replace(/\b\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}\b/g,' ').replace(/\b\d{4}[\/\-.]\d{1,2}[\/\-.]\d{1,2}\b/g,' ').replace(/\b\d{1,2}:\d{2}(:\d{2})?\s*(AM|PM)?\b/gi,' ').replace(/\b\d{7,}\b/g,' ');
+  const nums=l=>[...clean(l).matchAll(/(\d{1,3}(?:,\d{3})+|\d+)[.,](\d{2})(?!\d)/g)].map(m=>parseFloat(m[1].replace(/,/g,'')+'.'+m[2]));
+  const nextNums=i=>{const a=nums(lines[i]);return a.length?a:(lines[i+1]?nums(lines[i+1]):[])};
+  const R={no:null,date:null,total:null,gst:null,receipt:null,claim:null};
+  /* 总额 */
+  let cand=[];
+  lines.forEach((l,i)=>{if(/sub\s*-?\s*total|jumlah\s*kecil|小计|total\s*(qty|item|disc)|change|baki|tender|cash|tunai|round/i.test(l)&&!/grand|net/i.test(l))return;
+    if(/(grand\s*total|total\s*(amount|due|payable|incl|rm|\(rm\))|amount\s*(due|payable)|net\s*(total|amount|payable)|jumlah(?!\s*kecil)|total|合计|总计|总额|应付)/i.test(l)){const a=nextNums(i);if(a.length)cand.push({v:Math.max(...a),w:/grand|net|amount\s*(due|payable)|应付/i.test(l)?2:1})}});
+  if(cand.length){const best=cand.filter(c=>c.w===Math.max(...cand.map(x=>x.w)));R.total=Math.max(...best.map(c=>c.v))}
+  else{const rm=lines.filter(l=>/rm|myr/i.test(l)).flatMap(nums);if(rm.length)R.total=Math.max(...rm)}
+  /* 税额 */
+  if(R.total!=null){const t=[];lines.forEach((l,i)=>{if(/(gst|sst|service\s*tax|\btax\b|cukai|税)/i.test(l)&&!/tax\s*invoice|inclusive|incl\b/i.test(l.replace(/\d/g,''))||/(gst|sst)\s*[:@]?\s*\d+\s*%/i.test(l)){nums(l).concat(lines[i+1]&&!nums(l).length?nums(lines[i+1]):[]).forEach(v=>{if(v>0&&v<R.total*0.25)t.push(v)})}});
+    if(t.length)R.gst=Math.max(...t)}
+  /* 小计 */
+  let sub=null;lines.forEach((l,i)=>{if(sub==null&&/sub\s*-?\s*total|jumlah\s*kecil|小计/i.test(l)){const a=nextNums(i);if(a.length)sub=a[0]}});
+  if(R.total!=null){
+    if(sub!=null&&R.gst!=null&&Math.abs(sub+R.gst-R.total)<=0.06){R.receipt=sub}
+    else if(R.gst!=null){R.receipt=Math.round((R.total-R.gst)*100)/100}
+    else{R.receipt=R.total;R.gst=0}
+    R.claim=R.total}
+  /* 日期（先日后月，马来西亚习惯） */
+  const mon={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12},today=ymd(new Date()),ok=(y,m,d)=>{if(y<100)y+=2000;if(y<2015||m<1||m>12||d<1||d>31)return null;const s=`${y}-${pad(m)}-${pad(d)}`;return s>today?null:s};
+  const text=lines.join('\n');let m;
+  for(const re of [/\b(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4}|\d{2})\b/g,/\b(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})\b/g,/\b(\d{1,2})\s*([A-Za-z]{3})[a-z]*\.?,?\s*(\d{4})\b/g]){
+    re.lastIndex=0;while((m=re.exec(text))&&!R.date){let r=null;
+      if(re.source.startsWith('\\b(\\d{4})'))r=ok(+m[1],+m[2],+m[3]);
+      else if(/[A-Za-z]/.test(m[2]))r=mon[m[2].toLowerCase()]?ok(+m[3],mon[m[2].toLowerCase()],+m[1]):null;
+      else r=ok(+m[3],+m[2],+m[1]);
+      if(r)R.date=r}
+    if(R.date)break}
+  /* 收据号码 */
+  const kw=/(?:receipt|rcpt|invoice|inv|invois|bill|bil|resit|doc(?:ument)?|trans(?:action)?|order|ref|check|chk|单号|收据|发票|票号)\s*(?:no\.?|number|num|nombor|#|id)?\s*[:#.]?\s*([A-Z0-9][A-Z0-9\-\/]{3,24})/i;
+  for(const l of lines){const k=l.match(kw);if(k&&/\d{3,}/.test(k[1])&&!/^\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}$/.test(k[1])){R.no=k[1].replace(/^[-\/]+|[-\/]+$/g,'');break}}
+  return R}
+/* 照片增强：缩放到合适大小、变灰、拉开对比度，识别会准一些 */
+async function prepForOcr(file){
+  const url=URL.createObjectURL(file),img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error('图片打不开'));i.src=url});
+  const s=img.width<1000?1000/img.width:Math.min(1,1500/img.width),w=Math.round(img.width*s),h=Math.round(img.height*s);
+  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.drawImage(img,0,0,w,h);URL.revokeObjectURL(url);
+  const d=x.getImageData(0,0,w,h),p=d.data,g=new Uint8Array(w*h),hist=new Uint32Array(256);
+  for(let i=0,j=0;i<p.length;i+=4,j++){const v=(p[i]*.3+p[i+1]*.59+p[i+2]*.11)|0;g[j]=v;hist[v]++}
+  let lo=0,hi=255,acc=0;const tot=g.length;
+  for(let v=0;v<256;v++){acc+=hist[v];if(acc>tot*.02){lo=v;break}}acc=0;for(let v=255;v>=0;v--){acc+=hist[v];if(acc>tot*.02){hi=v;break}}
+  const span=Math.max(40,hi-lo);
+  for(let i=0,j=0;i<p.length;i+=4,j++){let v=Math.round((g[j]-lo)*255/span);v=v<0?0:v>255?255:v;p[i]=p[i+1]=p[i+2]=v}
+  x.putImageData(d,0,0);return c}
+let OCRW=null;
+const loadScript=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(new Error('识别工具下载失败，请检查网络'));document.head.appendChild(s)});
+async function ocrWorker(onp){if(OCRW)return OCRW;if(!window.Tesseract)await loadScript('ocr/tesseract.min.js');
+  OCRW=await Tesseract.createWorker('eng',1,{workerPath:'ocr/worker.min.js',corePath:'ocr/core',langPath:'ocr/lang',gzip:true,logger:m=>onp&&onp(m)});return OCRW}
+async function clScan(inp){const f=inp.files[0];inp.value='';if(!f||CL.scanning)return;CL.scanning=true;const msg=t=>{const e=$('clScanMsg');if(e)e.textContent=t};
+  try{msg('正在读取照片…');
+    const [thumb,canvas]=await Promise.all([DB.compressImage(f),prepForOcr(f)]);
+    if(CL.files.length<3){CL.files.push(thumb);clAttDraw()}
+    msg(window.Tesseract&&OCRW?'正在识别…':'第一次使用，正在加载识别工具（约 10 MB），请稍候…');
+    const w=await ocrWorker(m=>{if(m.status==='recognizing text')msg('正在识别… '+Math.round(m.progress*100)+'%')});
+    const {data}=await w.recognize(canvas);
+    clApplyScan(parseReceipt(data.text||''))}
+  catch(e){msg('');toast('扫描没成功',e.message,true)}finally{CL.scanning=false}}
+function clApplyScan(r){const got=[],miss=[];
+  if(r.no){$('clNo').value=r.no;got.push('收据号码')}else miss.push('收据号码');
+  if(r.date){$('clDate').value=r.date;got.push('日期')}else miss.push('日期');
+  if(r.receipt!=null){$('clAmt').value=r.receipt.toFixed(2);$('clGst').value=(r.gst||0).toFixed(2);CL.payManual=false;$('clPay').value=r.claim.toFixed(2);got.push('金额')}else miss.push('金额');
+  $('clScanMsg').textContent=(got.length?`✅ 已自动填写：${got.join('、')}。请核对后再提交。`:'没有读到有用的内容，请重拍一张更清楚的，或者自己填写。')+(got.length&&miss.length?` 没读到：${miss.join('、')}，请自己填写。`:'')}
 async function clSubmit(){if(submitting)return;
   const g=$('clGroup').value,n=$('clItem').value,no=$('clNo').value.trim(),r=+$('clAmt').value,gst=+$('clGst').value||0,pay=+$('clPay').value,d=$('clDate').value;
   if(!no)return toast('请填写收据号码','',true);

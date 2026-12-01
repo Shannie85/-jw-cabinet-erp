@@ -8,6 +8,7 @@ const CJK=/[㐀-鿿＀-￯　-〿]/;
 
 /* 1) 整段文字完全相同时用这张表 */
 const EXACT={
+'自动扫描收据':'Auto-scan receipt','拍照扫描':'Take photo & scan','从相册选择':'Choose from gallery','扫描没成功':'Scan failed',
 '报销管理':'Claims','全部状态':'All statuses','已批准金额 (RM)':'Approved amount (RM)','待审批金额 (RM)':'Pending amount (RM)','报销单数':'Claim count','报销类别':'Claim categories','收据日期':'Receipt date','收据号码':'Receipt no.','收据金额':'Receipt amount','税额':'GST','可报销金额':'Claimable amount','费用类别':'Claim group','费用项目':'Claim name','工号':'Employee No.',
 '新增报销':'New claim','今年报销单数':'Claims this year','待审批':'Pending approval','本月已批准':'Approved this month','今年已批准':'Approved this year',
 '考勤数据':'Attendance data','打卡记录':'Clock History','加班申请':'Overtime request','报销':'Claim','工资单':'Payslip','HR 通告':'HR Memo','管理与设置':'Manage & settings','即将推出':'Coming soon','缺席':'Absence','请假':'Leave','实到':'Attended','总工时':'Total hours','加班（已批准）':'Overtime (approved)','系统检测到的超时':'Overtime detected','每日明细':'Daily details','我的排班（未来 14 天）':'My schedule (next 14 days)','超时下班，还没申请加班':'Worked late, no overtime request yet','我的加班申请':'My overtime requests','这个月还没有记录':'No records this month','还没有申请':'No requests yet','申请':'Request','加班':'Overtime',
@@ -40,6 +41,7 @@ const EXACT={
 
 /* 2) 句子/词组：在一段文字里按"长的先换"替换 */
 const PH=[
+['拍一张清楚、平整的收据，系统会自动填写日期、收据号码、金额和税额。请核对后再提交。','Take a clear, flat photo of the receipt. The date, receipt no., amount and GST are filled in automatically. Please check them before submitting.'],['正在读取照片…','Reading the photo…'],['正在识别…','Recognising…'],['第一次使用，正在加载识别工具（约 10 MB），请稍候…','First use: loading the scanner (about 10 MB), please wait…'],['没有读到有用的内容，请重拍一张更清楚的，或者自己填写。','Nothing useful was read. Please retake a clearer photo, or fill it in yourself.'],['识别工具下载失败，请检查网络','Could not load the scanner, please check the network'],
 ['费用类别 › 费用项目','Claim group › Claim name'],['这个月没有报销单','No claims this month'],['报销明细','Claims detail'],['每一行是一个费用类别，冒号后面是这个类别下的费用项目，用逗号隔开。员工报销时从这里选择。','Each line is a claim group; after the colon, list its items separated by commas. Employees choose from these when claiming.'],['保存报销类别','Save claim categories'],['至少要有一个费用类别','At least one claim group is required'],
 ['费用类别','Claim group'],['费用项目','Claim name'],['收据日期','Receipt date'],['收据号码','Receipt no.'],['收据金额（税前）RM','Receipt amount (before GST) RM'],['税额 GST RM','GST amount RM'],['可报销金额 RM','Claimable amount RM'],['备注（可不填）','Remarks (optional)'],['备注：','Remarks: '],['附件（收据照片）','Attachment (receipt photo)'],['拍收据','Scan receipt'],['提交报销','Submit claim'],['新增报销','New claim'],['按类别（今年，含待审批）','By category (this year, incl. pending)'],['还没有报销记录','No claims yet'],['请填写收据号码','Please enter the receipt number'],['请填写收据金额','Please enter the receipt amount'],['请填写可报销金额','Please enter the claimable amount'],['金额不对','Invalid amount'],['可报销金额不能超过收据金额加税额','Claimable amount cannot exceed receipt amount plus GST'],['收据日期不能是将来','Receipt date cannot be in the future'],['这张收据已经报销过了（同一个收据号码和金额）','This receipt has already been claimed (same receipt number and amount)'],['没有需要审批的报销单 🎉','No claims to approve 🎉'],['找不到报销单','Claim not found'],['这张报销单现在不需要你审批','This claim does not need your approval now'],
 ['交通费','Transport'],['招待费','Entertainment'],['医药费','Medical'],['办公费用','Office expenses'],['差旅费','Travel'],['其他费用','Other expenses'],['油费','Fuel'],['停车费','Parking'],['过路费','Toll'],['公共交通','Public transport'],['客户招待','Client entertainment'],['员工聚餐','Staff meal'],['门诊','Clinic visit'],['药费','Medicine'],['文具','Stationery'],['电话/网络','Phone / internet'],['住宿','Accommodation'],['机票/车票','Flight / ticket'],['津贴','Allowance'],['其他','Other'],
@@ -100,6 +102,7 @@ const PH=[
 ];
 /* 3) 带数字/名字的句子：正则 */
 const RX=[
+[/✅ 已自动填写：(.+?)。请核对后再提交。/g,(m,l)=>'✅ Filled in automatically: '+l.split('、').map(w=>({收据号码:'receipt no.',日期:'date',金额:'amount'}[w]||w)).join(', ')+'. Please check before submitting.'],[/没读到：(.+?)，请自己填写。/g,(m,l)=>'Not read: '+l.split('、').map(w=>({收据号码:'receipt no.',日期:'date',金额:'amount'}[w]||w)).join(', ')+' — please fill in yourself.'],
 [/共 (\d+) 张等你审批/g,'$1 waiting for your approval'],
 [/(\d+) 次（(\d+) 分钟）/g,'$1 times ($2 min)'],[/(\d+) 次/g,'$1 times'],
 [/工龄 (\d+) 年/g,'Service $1 yr'],
