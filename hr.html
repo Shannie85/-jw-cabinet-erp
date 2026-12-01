@@ -70,6 +70,7 @@ svg text{font-size:11px;fill:#51607a}
 @media print{.side,.top .who,.bar,.tabs,.btn{display:none!important}.main{margin:0}}
 .cg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}.cg .wd{text-align:center;color:var(--mute);font-size:12px}
 .dcell{position:relative;border:1px solid var(--line);background:#fff;border-radius:10px;height:54px;font:inherit;cursor:pointer;color:var(--ink)}.dcell.dim{color:#b7bfcd;background:#fafbfd}.dcell.sel{background:var(--blue);color:#fff;border-color:var(--blue)}.dcell i{position:absolute;right:5px;bottom:4px;font-style:normal;font-size:11px;background:var(--orange);color:#fff;border-radius:9px;padding:0 6px}
+.tabs{flex-wrap:wrap}@media print{body.ps *{visibility:hidden}body.ps .print-area,body.ps .print-area *{visibility:visible}body.ps .print-area{position:absolute;left:0;top:0;width:100%}body.ps .modal{position:static;background:none;padding:0}body.ps .modal>div{box-shadow:none;max-height:none;overflow:visible}}
 </style>
 </head>
 <body>
@@ -134,9 +135,9 @@ function line(pts,fmt){const W=520,H=160,pad=26,n=pts.length;if(n<2)return '<p c
    `<text x="0" y="14">${fmt(hi)}</text><text x="0" y="${H-4}">${fmt(lo)}</text></svg>`}
 
 /* ---------- 导航 ---------- */
-const NAV=[['summary','📊','考勤总结'],['monitor','📡','实时监控'],['data','🗂️','考勤数据'],['schedule','📆','排班表'],['ot','⏰','加班管理'],['approve','✅','审批流程'],['leave','🏖️','请假日历'],['claims','🧾','报销管理'],['memos','📣','通告管理'],['assist','🤝','主管协助打卡'],['report','🧾','报表'],['analytics','📈','人力分析'],['staff','👥','员工管理'],['settings','⚙️','设置']];
+const NAV=[['summary','📊','考勤总结'],['monitor','📡','实时监控'],['data','🗂️','考勤数据'],['schedule','📆','排班表'],['ot','⏰','加班管理'],['approve','✅','审批流程'],['leave','🏖️','请假日历'],['claims','🧾','报销管理'],['memos','📣','通告管理'],['payroll','💰','薪资管理'],['assist','🤝','主管协助打卡'],['report','🧾','报表'],['analytics','📈','人力分析'],['staff','👥','员工管理'],['settings','⚙️','设置']];
 function pendingCount(){return DB.requests().filter(q=>DB.canDecide(q,me)).length}
-function drawNav(){$('side').innerHTML='<div class="logo">JW Attendance Record<small style="display:block;font-weight:400;font-size:12px;color:var(--mute);margin-top:2px">HR 考勤后台</small></div>'+NAV.filter(n=>!['staff','memos'].includes(n[0])||isHR()).map(([k,i,t])=>`<button class="${ST.page===k?'on':''}" onclick="go('${k}')">${i} ${t}${k==='approve'&&pendingCount()?`<span class="n">${pendingCount()}</span>`:''}${k==='claims'&&claimPending()?`<span class="n">${claimPending()}</span>`:''}</button>`).join('')}
+function drawNav(){$('side').innerHTML='<div class="logo">JW Attendance Record<small style="display:block;font-weight:400;font-size:12px;color:var(--mute);margin-top:2px">HR 考勤后台</small></div>'+NAV.filter(n=>!['staff','memos','payroll'].includes(n[0])||isHR()).map(([k,i,t])=>`<button class="${ST.page===k?'on':''}" onclick="go('${k}')">${i} ${t}${k==='approve'&&pendingCount()?`<span class="n">${pendingCount()}</span>`:''}${k==='claims'&&claimPending()?`<span class="n">${claimPending()}</span>`:''}</button>`).join('')}
 function drawMe(){$('langBtn').textContent='🌐 '+I18N.label();$('meName').textContent=me.name+'（'+roleName[me.role]+'）'}
 let timer;
 function go(p){ST.page=p;try{history.replaceState(null,'','#'+p)}catch(e){}render();scrollTo(0,0)}
@@ -263,6 +264,111 @@ P.approve=()=>{
   <p class="hint">审批规则：加班 → 主管批准即可；请假、补卡 → 主管批准后，再交 HR 终审。主管自己的申请直接交 HR。补卡批准后，系统会自动补上那条打卡记录。</p>
   ${ST.atab==='mine'&&mine.length?`<div class="bar"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" ${mine.every(q=>ST.pick[q.id])?'checked':''} onchange="pickAll(this.checked)"> 全选</label><button class="btn ok s" onclick="bulkDecide(true)">批量批准 (${mine.filter(q=>ST.pick[q.id]).length})</button><button class="btn r s" onclick="bulkDecide(false)">批量拒绝</button></div>`:''}
   <div class="card">${show.map(apvCard).join('')||'<p class="hint">没有需要处理的申请 🎉</p>'}</div>`};
+
+/* ===== 薪资管理（只有 HR） ===== */
+const prevMonth=()=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-1);return d.getFullYear()+'-'+pad(d.getMonth()+1)};
+ST.ptab='slips';ST.pmonth=prevMonth();ST.imp=null;
+const m2=n=>Number(n||0).toFixed(2);
+const sumA=a=>a.reduce((x,y)=>x+(+y.amount||0),0);
+const loadScriptHR=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(new Error('读取 Excel 的工具下载失败'));document.head.appendChild(s)});
+function ptab(t){ST.ptab=t;render()}
+P.payroll=()=>{if(!isHR())return '<div class="card deny">只有 HR 可以管理薪资</div>';
+  const tabs=[['slips','月度工资单'],['profiles','员工薪资设定'],['tables','缴费表（EPF / SOCSO / EIS）'],['rules','计算规则']];
+  return `<div class="tabs">${tabs.map(([k,t])=>`<button class="${ST.ptab===k?'on':''}" onclick="ptab('${k}')">${t}</button>`).join('')}</div>`+({slips:slipsTab,profiles:profilesTab,tables:tablesTab,rules:rulesTab}[ST.ptab])()};
+
+/* ---- 月度工资单 ---- */
+function slipsTab(){const L=DB.payslips().filter(p=>p.month===ST.pmonth),drafts=L.filter(p=>p.status==='draft'),pub=L.filter(p=>p.status==='published');
+  const noSal=DB.employees().filter(e=>!(DB.salary()[e.id]&&DB.salary()[e.id].basic>0));
+  window._slipcsv=L.map(p=>{const d=p.data,g=k=>(d.ded.find(x=>x.k===k)||{}).amount||0,e=k=>(d.employer.find(x=>x.k===k)||{}).amount||0;return [d.empNo,d.name,d.dept,m2(sumA(d.earn)),m2(sumA(d.ded)),m2(p.net),m2(g('epf')),m2(e('epf')),m2(g('socso')),m2(e('socso')),m2(g('eis')),m2(e('eis')),m2(g('pcb')),p.status==='published'?'已发布':'草稿']});
+  return `<div class="bar"><input type="month" value="${ST.pmonth}" onchange="ST.pmonth=this.value||ST.pmonth;render()"><button class="btn" onclick="genSlips()">${L.length?'重新生成草稿':'生成这个月的工资单草稿'}</button><button class="btn ok" onclick="pubSlips()" ${drafts.length?'':'disabled'}>发布草稿（${drafts.length}）</button><button class="btn g" onclick="csv('工资汇总_'+ST.pmonth,['工号','员工','部门','应发','扣款','实发','EPF员工','EPF公司','SOCSO员工','SOCSO公司','EIS员工','EIS公司','PCB','状态'],window._slipcsv)">⬇ 导出 Excel(CSV)</button></div>
+  <p class="hint">流程：先在「员工薪资设定」填好每个人的月薪 → 上传「缴费表」 → 点「生成草稿」，系统按考勤、加班、请假、报销自动算 → 你逐份检查、需要的话修改 → 点「发布」，员工才看得到。已发布的不能再改。重新生成只会替换草稿，不会动已发布的。</p>
+  <div class="kpis"><div class="kpi"><small>草稿</small><b>${drafts.length}</b></div><div class="kpi"><small>已发布</small><b>${pub.length}</b></div><div class="kpi"><small>实发合计 (RM)</small><b>${m2(L.reduce((a,p)=>a+p.net,0))}</b></div><div class="kpi"><small>有提醒的草稿</small><b>${drafts.filter(p=>(p.data.notes||[]).length).length}</b></div></div>
+  ${noSal.length?`<div class="alert">还没有设定月薪（不会生成工资单）：${noSal.map(e=>esc(e.name)).join('、')} <a href="#" onclick="ptab('profiles');return false">去设定</a></div>`:''}
+  <div class="card"><table><tr><th>工号</th><th>员工</th><th>状态</th><th>应发</th><th>扣款</th><th>实发</th><th>提醒</th><th></th></tr>${L.map(p=>{const d=p.data;return `<tr><td>${esc(d.empNo||'—')}</td><td>${esc(d.name)}</td><td><span class="chip ${p.status==='published'?'c-ok':'c-pm'}">${p.status==='published'?'已发布':'草稿'}</span></td><td>${m2(sumA(d.earn))}</td><td>${m2(sumA(d.ded))}</td><td><b>${m2(p.net)}</b></td><td>${(d.notes||[]).length?`<span class="tag w">⚠ ${d.notes.length}</span>`:''}</td><td style="white-space:nowrap"><button class="btn s g" onclick="slipModal('${p.id}')">${p.status==='draft'?'检查 / 修改':'查看'}</button> ${p.status==='draft'?`<button class="btn s r" onclick="slipDel('${p.id}')">删除</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="8" class="hint">这个月还没有工资单，点上面的按钮生成。</td></tr>'}</table></div>`}
+async function genSlips(){try{const r=await DB.generatePayslips(ST.pmonth);render();notify(`已生成 ${r.made} 份草稿；${r.skipped} 位没处理（没设定月薪或已发布）`)}catch(e){notify(e.message)}}
+function pubSlips(){ask('发布 '+ST.pmonth+' 的工资单','发布后员工马上能在手机上看到，而且发布后不能再修改。确定吗？',async()=>{try{const n=await DB.publishPayslips(ST.pmonth);render();notify('已发布 '+n+' 份')}catch(e){notify(e.message)}},false)}
+function slipDel(id){ask('删除这份草稿','删除后可以重新生成。确定吗？',async()=>{try{await DB.deletePayslip(id);render();notify('已删除')}catch(e){notify(e.message)}},false)}
+function slipLines(kind){const L=window._slip.data[kind];return L.map((x,i)=>`<tr><td><input value="${esc(x.name)}" ${window._slip.ro?'disabled':''} oninput="window._slip.data.${kind}[${i}].name=this.value" style="width:100%"></td><td style="width:120px"><input type="number" step="0.01" value="${x.amount}" ${window._slip.ro?'disabled':''} oninput="window._slip.data.${kind}[${i}].amount=+this.value||0;slipTotals()" style="width:110px;text-align:right"></td><td>${window._slip.ro?'':`<a href="#" onclick="window._slip.data.${kind}.splice(${i},1);slipRedraw();return false">×</a>`}</td></tr>${x.note?`<tr><td colspan="3" class="hint" style="padding-top:0">${esc(x.note)}</td></tr>`:''}`).join('')}
+function slipTotals(){const d=window._slip.data,e=document.getElementById('slipNet');if(e)e.textContent='RM '+m2(DB.netOf(d))}
+function slipRedraw(){const s=window._slip,d=s.data;document.getElementById('slipBox').innerHTML=`<div class="print-area"><h3>${esc(d.name)}${d.empNo?'（'+esc(d.empNo)+'）':''} · ${d.month} 工资单</h3>
+  ${(d.notes||[]).length&&!s.ro?`<div class="alert">${d.notes.map(esc).join('<br>')}</div>`:''}
+  <b>收入</b><table>${slipLines('earn')}</table>${s.ro?'':`<a href="#" onclick="window._slip.data.earn.push({k:'adj',name:'调整项',amount:0});slipRedraw();return false">＋ 加一项收入</a>`}
+  <div style="height:8px"></div><b>扣款</b><table>${slipLines('ded')}</table>${s.ro?'':`<a href="#" onclick="window._slip.data.ded.push({k:'adj',name:'调整项',amount:0});slipRedraw();return false">＋ 加一项扣款</a>`}
+  <div style="margin:12px 0;font-size:18px">实发：<b id="slipNet">RM ${m2(DB.netOf(d))}</b></div>
+  ${(d.employer||[]).length?`<div class="hint">公司另外缴纳：${d.employer.map(x=>esc(x.name)+' RM '+m2(x.amount)).join('；')}</div>`:''}</div>`}
+function slipModal(id){const p=DB.payslips().find(x=>x.id===id);if(!p)return;window._slip={id,ro:p.status==='published',data:JSON.parse(JSON.stringify(p.data))};
+  openModal(`<div id="slipBox"></div><p style="text-align:right"><button class="btn g" onclick="closeModal()">关闭</button> ${window._slip.ro?'<button class="btn g" onclick="printSlip()">🖨 打印</button>':'<button class="btn" onclick="slipSave()">保存修改</button>'}</p>`);slipRedraw()}
+function printSlip(){document.body.classList.add('ps');setTimeout(()=>{print();document.body.classList.remove('ps')},50)}
+async function slipSave(){try{await DB.savePayslipDraft(window._slip.id,window._slip.data);closeModal();render();notify('已保存')}catch(e){notify(e.message)}}
+
+/* ---- 员工薪资设定 ---- */
+function profilesTab(){const S_=DB.salary();
+  return `<p class="hint">每位员工的基本月薪、固定津贴、固定扣款（例如预支）、要不要缴 EPF / SOCSO / EIS，以及每月的 PCB（所得税）金额。这些资料只有 HR 看得到。</p>
+  <div class="card"><table><tr><th>工号</th><th>员工</th><th>基本月薪</th><th>津贴</th><th>固定扣款</th><th>EPF</th><th>SOCSO</th><th>EIS</th><th>PCB</th><th></th></tr>${DB.employees().map(e=>{const s=S_[e.id];return `<tr><td>${esc(e.empNo||'—')}</td><td>${av(e)}${esc(e.name)}</td><td>${s?m2(s.basic):'<span class="hint">未设定</span>'}</td><td>${s?m2(sumA(s.allowances)):'—'}</td><td>${s?m2(sumA(s.deductions)):'—'}</td><td>${s?(s.epfOn?'✓':'—'):''}</td><td>${s?(s.socsoOn?'✓':'—'):''}</td><td>${s?(s.eisOn?'✓':'—'):''}</td><td>${s?m2(s.pcb):''}</td><td><button class="btn s g" onclick="salaryModal('${e.id}')">${s?'编辑':'设定'}</button></td></tr>`}).join('')}</table></div>`}
+function salLineRows(kind){return window._sal[kind].map((x,i)=>`<div style="display:flex;gap:6px;margin-bottom:6px"><input value="${esc(x.name)}" placeholder="名称" oninput="window._sal.${kind}[${i}].name=this.value" style="flex:1"><input type="number" step="0.01" value="${x.amount}" oninput="window._sal.${kind}[${i}].amount=+this.value||0" style="width:110px"><a href="#" onclick="window._sal.${kind}.splice(${i},1);salRedraw();return false" style="align-self:center">×</a></div>`).join('')}
+function salRedraw(){document.getElementById('salA').innerHTML=salLineRows('allowances');document.getElementById('salD').innerHTML=salLineRows('deductions')}
+function salaryModal(id){const e=DB.emp(id),s=DB.salary()[id]||{basic:0,allowances:[],deductions:[],epfOn:true,socsoOn:true,eisOn:true,pcb:0};window._sal={id,allowances:JSON.parse(JSON.stringify(s.allowances)),deductions:JSON.parse(JSON.stringify(s.deductions))};
+  openModal(`<h3>${esc(e.name)} 的薪资设定</h3><div class="f"><label>基本月薪 RM<input id="sBasic" type="number" step="0.01" value="${s.basic}"></label>
+  <div><div class="hint">固定津贴（每个月都有，例如交通津贴）</div><div id="salA"></div><a href="#" onclick="window._sal.allowances.push({name:'',amount:0});salRedraw();return false">＋ 加津贴</a></div>
+  <div><div class="hint">固定扣款（每个月都扣，例如预支还款）</div><div id="salD"></div><a href="#" onclick="window._sal.deductions.push({name:'',amount:0});salRedraw();return false">＋ 加扣款</a></div>
+  <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="sEpf" style="width:auto" ${s.epfOn?'checked':''}> 要缴 EPF</label>
+  <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="sSocso" style="width:auto" ${s.socsoOn?'checked':''}> 要缴 SOCSO</label>
+  <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="sEis" style="width:auto" ${s.eisOn?'checked':''}> 要缴 EIS</label>
+  <label>每月 PCB（所得税）RM<input id="sPcb" type="number" step="0.01" value="${s.pcb}"></label></div>
+  <p style="text-align:right"><button class="btn g" onclick="closeModal()">取消</button> <button class="btn" onclick="saveSalaryForm()">保存</button></p>`);salRedraw()}
+async function saveSalaryForm(){const s=window._sal;try{await DB.saveSalary(s.id,{basic:+$('sBasic').value||0,allowances:s.allowances.filter(x=>x.name||x.amount),deductions:s.deductions.filter(x=>x.name||x.amount),epfOn:$('sEpf').checked,socsoOn:$('sSocso').checked,eisOn:$('sEis').checked,pcb:+$('sPcb').value||0});closeModal();render();notify('已保存')}catch(e){notify(e.message)}}
+
+/* ---- 缴费表上传 ---- */
+const KINDS=[['epf','EPF 缴费表'],['socso','SOCSO 缴费表'],['eis','EIS 缴费表']];
+function tablesTab(){const T=DB.statTables();
+  return `<p class="hint">把 EPF、SOCSO、EIS 的缴费表上传到这里（Excel、CSV，或者直接粘贴表格内容）。系统会按每个人的工资落在哪一档，自动扣员工那一份，并记下公司缴纳的那一份。三张表分开上传。</p>
+  ${KINDS.map(([k,n])=>{const t=T[k];return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><h3 style="margin:0">${n}</h3>${t?`<span class="chip c-ok">已上传 ${t.rows.length} 档 · ${String(t.updated).slice(0,10)}</span>`:'<span class="chip c-pm">还没上传</span>'}</div>
+  ${t?`<table style="margin:8px 0"><tr><th>工资从</th><th>到</th><th>员工缴</th><th>公司缴</th></tr>${t.rows.slice(0,4).map(r=>`<tr><td>${r.from}</td><td>${r.to==null?'以上':r.to}</td><td>${r.employee}</td><td>${r.employer}</td></tr>`).join('')}</table><div class="hint">只显示前 4 档</div>`:''}
+  <div class="bar" style="margin-top:8px"><input type="file" accept=".csv,.xlsx,.xls,.txt" onchange="impFile('${k}',this)"><button class="btn g s" onclick="impPaste('${k}')">改用粘贴</button></div></div>`}).join('')}
+  <div id="impBox"></div>
+  <div class="card"><h3>试算一下</h3><div class="bar"><input id="tWage" type="number" step="0.01" placeholder="输入一个月工资" oninput="tryWage()"><span id="tRes" class="hint"></span></div></div>`}
+function tryWage(){const w=+$('tWage').value;if(!(w>0)){$('tRes').textContent='';return}$('tRes').textContent=KINDS.map(([k,n])=>{const x=DB.statLookup(k,w);return n.split(' ')[0]+'：'+(x.missing?'没表':x.outOfRange?'超出范围':`员工 ${m2(x.employee)} / 公司 ${m2(x.employer)}`)}).join('　')}
+function csvParse(t){const sep=t.indexOf('\t')>=0&&t.split('\n')[0].split('\t').length>1?'\t':(t.split('\n')[0].split(';').length>t.split('\n')[0].split(',').length?';':','),rows=[];let row=[],cur='',q=false;
+  for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){cur+='"';i++}else q=false}else cur+=c}else if(c==='"')q=true;else if(c===sep){row.push(cur);cur=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(cur);rows.push(row);row=[];cur=''}else cur+=c}
+  if(cur!==''||row.length){row.push(cur);rows.push(row)}return rows.filter(r=>r.some(x=>String(x).trim()!==''))}
+async function impFile(kind,inp){const f=inp.files[0];inp.value='';if(!f)return;
+  try{let rows;if(/\.xlsx?$/i.test(f.name)){if(!window.XLSX)await loadScriptHR('vendor/xlsx.full.min.js');const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false,defval:''})}
+    else rows=csvParse(await f.text());impStart(kind,rows)}catch(e){notify(e.message)}}
+function impPaste(kind){openModal(`<h3>粘贴 ${KINDS.find(k=>k[0]===kind)[1]}</h3><div class="f"><label>把表格内容（包括表头）粘贴到这里<textarea id="impText" rows="10" style="width:100%"></textarea></label></div><p style="text-align:right"><button class="btn g" onclick="closeModal()">取消</button> <button class="btn" onclick="closeModal();impStart('${kind}',csvParse($('impText').value))">下一步</button></p>`)}
+const numOf=s=>{const t=String(s==null?'':s).replace(/[^0-9.\-]/g,'');if(t===''||t==='-'||t==='.')return NaN;return parseFloat(t)};
+function rangeOf(s){s=String(s||'').replace(/,/g,'');let m=s.match(/(\d+\.?\d*)\s*(?:-|–|—|to|hingga|sehingga|until)\s*(\d+\.?\d*)/i);if(m)return [parseFloat(m[1]),parseFloat(m[2])];
+  m=s.match(/(?:above|over|more than|>|lebih)\s*(\d+\.?\d*)/i)||s.match(/(\d+\.?\d*)\s*(?:and above|& above|\+|keatas)/i);if(m)return [parseFloat(m[1]),null];return null}
+function impStart(kind,rows){if(!rows||rows.length<2)return notify('表里没有内容');
+  const hdr=rows[0].map(x=>String(x||'').trim().toLowerCase()),isHdr=hdr.filter(x=>x&&isNaN(numOf(x))).length>=hdr.filter(Boolean).length/2;
+  const names=isHdr?rows[0].map(x=>String(x||'').trim()):rows[0].map((_,i)=>'第 '+(i+1)+' 列'),data=isHdr?rows.slice(1):rows;
+  const find=re=>{const i=hdr.findIndex(h=>re.test(h));return isHdr&&i>=0?i:-1};
+  ST.imp={kind,names,data,map:{from:find(/from|dari|min|lower|bawah/),to:find(/\bto\b|hingga|sehingga|max|upper|atas/),range:find(/range|wage|upah|gaji|salary|remuneration|julat/),employee:find(/employee|pekerja|worker|staff|员工/),employer:find(/employer|majikan|company|公司/)}};
+  if(ST.imp.map.from>=0&&ST.imp.map.to>=0)ST.imp.map.range=-1;impDraw()}
+function impBuild(){const I=ST.imp,M=I.map,rows=[];let bad=0;I.data.forEach(r=>{let a,b;
+  if(M.range>=0&&!(M.from>=0&&M.to>=0)){const x=rangeOf(r[M.range]);if(!x){bad++;return}[a,b]=x}else{a=numOf(r[M.from]);b=M.to>=0?numOf(r[M.to]):NaN;if(isNaN(b))b=null}
+  const emp=M.employee>=0?numOf(r[M.employee]):NaN,er=M.employer>=0?numOf(r[M.employer]):NaN;
+  if(isNaN(a)||(isNaN(emp)&&isNaN(er))){bad++;return}rows.push({from:a,to:b,employee:isNaN(emp)?0:emp,employer:isNaN(er)?0:er})});
+  rows.sort((x,y)=>x.from-y.from);return {rows,bad}}
+function impDraw(){const I=ST.imp,{rows,bad}=impBuild(),opt=(k,allowNone)=>`<select onchange="ST.imp.map.${k}=+this.value;impDraw()"><option value="-1">${allowNone?'（没有）':'（请选择）'}</option>${I.names.map((n,i)=>`<option value="${i}" ${I.map[k]===i?'selected':''}>${esc(n)}</option>`).join('')}</select>`;
+  document.getElementById('impBox').innerHTML=`<div class="card"><h3>导入 ${KINDS.find(k=>k[0]===I.kind)[1]} — 请对一下每一列是什么</h3><div class="f" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">
+  <label>工资「从」那一列${opt('from',true)}</label><label>工资「到」那一列${opt('to',true)}</label><label>如果「从-到」在同一列（例如 30.01 - 40.00）${opt('range',true)}</label><label>员工缴的那一列${opt('employee',true)}</label><label>公司缴的那一列${opt('employer',true)}</label></div>
+  <p class="hint">读到 ${rows.length} 档${bad?`，有 ${bad} 行读不懂（已跳过，例如合计行或标题行）`:''}。预览前 6 档：</p>
+  <table><tr><th>工资从</th><th>到</th><th>员工缴</th><th>公司缴</th></tr>${rows.slice(0,6).map(r=>`<tr><td>${r.from}</td><td>${r.to==null?'以上':r.to}</td><td>${r.employee}</td><td>${r.employer}</td></tr>`).join('')||'<tr><td colspan="4" class="hint">还没有读到内容，请调整上面的列</td></tr>'}</table>
+  <p style="text-align:right"><button class="btn g" onclick="ST.imp=null;document.getElementById('impBox').innerHTML=''">取消</button> <button class="btn" ${rows.length?'':'disabled'} onclick="impSave()">保存这张表</button></p></div>`;document.getElementById('impBox').scrollIntoView({behavior:'smooth'})}
+async function impSave(){const {rows}=impBuild();try{await DB.saveStatTable(ST.imp.kind,rows);ST.imp=null;render();notify('已保存，共 '+rows.length+' 档')}catch(e){notify(e.message)}}
+
+/* ---- 计算规则 ---- */
+function rulesTab(){const c=DB.cfg();
+  return `<div class="card" style="max-width:560px"><h3>工资怎么算</h3><div class="f">
+  <label>每月按几天算日薪（马来西亚常用 26）<input id="rDiv" type="number" value="${c.payDivisor||26}"></label>
+  <label>正常日加班倍数<input id="rOt" type="number" step="0.1" value="${c.otMult}"></label>
+  <label>休息日出勤的加班倍数<input id="rOtR" type="number" step="0.1" value="${c.otMultRest||2}"></label>
+  <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="rAbs" style="width:auto" ${c.deductAbsent?'checked':''}> 缺勤（没打卡也没请假）要扣当天日薪</label>
+  <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="rUnp" style="width:auto" ${c.deductUnpaid?'checked':''}> 无薪假、无薪缺席要扣当天日薪</label>
+  <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="rLate" style="width:auto" ${c.deductLate?'checked':''}> 迟到要按分钟扣钱</label>
+  <p class="hint">小时工资 = 基本月薪 ÷ 天数 ÷ 8（如果在「员工管理」里填了某人的时薪，就用他的时薪）。日薪 = 基本月薪 ÷ 天数。公共假期的加班倍数目前没有单独处理，请在草稿里手动调整。</p>
+  <button class="btn" onclick="saveRules()">保存</button></div></div>`}
+async function saveRules(){try{await DB.saveCfg({payDivisor:+$('rDiv').value||26,otMult:+$('rOt').value||1.5,otMultRest:+$('rOtR').value||2,deductAbsent:$('rAbs').checked,deductUnpaid:$('rUnp').checked,deductLate:$('rLate').checked});render();notify('已保存')}catch(e){notify(e.message)}}
 
 /* ===== 通告管理（只有 HR） ===== */
 ST.mfiles=[];

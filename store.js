@@ -16,7 +16,7 @@ const isOffDay=d=>{const w=dow(d);return w===0||(w===6&&!(S.cfg.satFrom&&d>=S.cf
 const prevWork=d=>{let x=addDays(d,-1);while(isOffDay(x))x=addDays(x,-1);return x};
 const PRESENT=['正常','迟到','早退','迟到早退','漏打卡','上班中','休息日出勤'];
 const stepName={pm:'待主管审批',hr:'待HR审批',ok:'已批准',no:'已拒绝'};
-let S={employees:[],shifts:[],schedule:{},records:[],requests:[],claims:[],claimTypes:null,memos:[],memoReads:{},audit:[],office:null,cfg:{grace:5,otMin:30,otMult:1.5,satFrom:'',annualTiers:[8,12,16],medTiers:[14,18,22]}};
+let S={employees:[],shifts:[],schedule:{},records:[],requests:[],claims:[],claimTypes:null,memos:[],memoReads:{},salary:{},stat:{},payslips:[],audit:[],office:null,cfg:{grace:5,otMin:30,otMult:1.5,satFrom:'',annualTiers:[8,12,16],medTiers:[14,18,22],payDivisor:26,deductAbsent:true,deductUnpaid:true,deductLate:false,otMultRest:2}};
 let idx={},meId=null;
 const must=({data,error})=>{if(error){const m=error.message||String(error);throw new Error(/duplicate key/.test(m)&&/email/.test(m)?'这个邮箱已经注册过了':/duplicate key/.test(m)&&/emp_no/.test(m)?'这个工号已经有人用了':m)}return data};
 const normT=t=>new Date(t).toISOString();
@@ -27,7 +27,7 @@ async function fetchAll(make){const out=[];for(let i=0;;i+=1000){const d=must(aw
 /* 把线上数据读进内存 */
 async function reload(){
   const since=addDays(ymd(new Date()),-100)+'T00:00:00';
-  const [pr,co,sh,so,se,pu,rq,au,cl,mm,mr]=await Promise.all([
+  const [pr,co,sh,so,se,pu,rq,au,cl,mm,mr,sp,stt,ps]=await Promise.all([
     sb.from('profiles').select('*').then(must),
     sb.from('compensation').select('*').then(must),
     sb.from('shifts').select('*').order('id').then(must),
@@ -36,20 +36,26 @@ async function reload(){
     fetchAll(()=>sb.from('punches').select('id,emp_id,type,t,method,dist,face,has_photo,source,by_id,note,lat,lng').gte('t',since).order('t')),
     fetchAll(()=>sb.from('requests').select('id,type,emp_id,date,to_date,days,kind,hours,ptype,time,reason,status,history,created_at,attach_count').order('created_at',{ascending:false})),
     sb.from('audit').select('*').order('t',{ascending:false}).limit(300).then(r=>r.error?[]:r.data),
-    fetchAll(()=>sb.from('claims').select('id,emp_id,group_name,claim_name,claim_date,receipt_no,receipt_amount,gst_amount,claim_amount,remarks,status,history,created_at,attach_count').order('created_at',{ascending:false})),
+    fetchAll(()=>sb.from('claims').select('id,emp_id,group_name,claim_name,claim_date,receipt_no,receipt_amount,gst_amount,claim_amount,remarks,status,history,created_at,attach_count,paid_month').order('created_at',{ascending:false})),
     fetchAll(()=>sb.from('memos').select('id,title,body,audience_dept,pinned,attach_count,created_by,created_at').order('created_at',{ascending:false})),
-    fetchAll(()=>sb.from('memo_reads').select('memo_id,emp_id,read_at'))]);
+    fetchAll(()=>sb.from('memo_reads').select('memo_id,emp_id,read_at')),
+    sb.from('salary_profiles').select('*').then(r=>r.error?[]:r.data),
+    sb.from('statutory_tables').select('*').then(r=>r.error?[]:r.data),
+    fetchAll(()=>sb.from('payslips').select('id,emp_id,month,status,data,net,created_at,published_at').order('month',{ascending:false}))]);
   const rate={};co.forEach(c=>rate[c.emp_id]=+c.rate);
   S.employees=pr.map(p=>({id:p.id,name:p.name,dept:p.dept,role:p.role,managerId:p.manager_id,shiftId:p.shift_id,rate:rate[p.id]||0,email:p.email,active:p.active,avatar:p.avatar||null,clockMode:p.clock_mode||'office',empNo:p.emp_no||'',hireDate:p.hire_date||''}));
   S.shifts=sh.map(s=>({id:s.id,name:s.name,start:s.start_time,end:s.end_time,color:s.color}));
   S.schedule={};so.forEach(o=>{(S.schedule[o.emp_id]=S.schedule[o.emp_id]||{})[o.work_date]=o.code});
   const st={};se.forEach(x=>st[x.key]=x.value);
-  S.office=st.office||null;S.cfg=Object.assign({grace:5,otMin:30,otMult:1.5,satFrom:'',annualTiers:[8,12,16],medTiers:[14,18,22]},st.cfg||{});if(!Array.isArray(S.cfg.annualTiers)||S.cfg.annualTiers.length<3)S.cfg.annualTiers=[8,12,16];if(!Array.isArray(S.cfg.medTiers)||S.cfg.medTiers.length<3)S.cfg.medTiers=[14,18,22];
+  S.office=st.office||null;S.cfg=Object.assign({grace:5,otMin:30,otMult:1.5,satFrom:'',annualTiers:[8,12,16],medTiers:[14,18,22],payDivisor:26,deductAbsent:true,deductUnpaid:true,deductLate:false,otMultRest:2},st.cfg||{});if(!Array.isArray(S.cfg.annualTiers)||S.cfg.annualTiers.length<3)S.cfg.annualTiers=[8,12,16];if(!Array.isArray(S.cfg.medTiers)||S.cfg.medTiers.length<3)S.cfg.medTiers=[14,18,22];
   S.records=pu.map(r=>({id:r.id,empId:r.emp_id,type:r.type,t:normT(r.t),method:r.method,dist:r.dist,face:r.face,hasPhoto:r.has_photo,lat:r.lat==null?null:+r.lat,lng:r.lng==null?null:+r.lng,source:r.source,byId:r.by_id,note:r.note}));
   S.requests=rq.map(q=>({id:q.id,type:q.type,empId:q.emp_id,date:q.date,to:q.to_date||q.date,days:q.days,kind:q.kind,hours:q.hours==null?null:+q.hours,ptype:q.ptype,time:q.time,reason:q.reason,status:q.status,history:q.history||[],created:q.created_at,attachCount:q.attach_count||0}));
   S.audit=au.map(a=>({id:a.id,t:a.t,byId:a.by_id,action:a.action,detail:a.detail}));
-  S.claims=cl.map(c=>({id:c.id,empId:c.emp_id,group:c.group_name,name:c.claim_name,date:c.claim_date,receiptNo:c.receipt_no,receipt:+c.receipt_amount,gst:+c.gst_amount,amount:+c.claim_amount,remarks:c.remarks||'',status:c.status,history:c.history||[],created:c.created_at,attachCount:c.attach_count||0}));
+  S.claims=cl.map(c=>({id:c.id,empId:c.emp_id,group:c.group_name,name:c.claim_name,date:c.claim_date,receiptNo:c.receipt_no,receipt:+c.receipt_amount,gst:+c.gst_amount,amount:+c.claim_amount,remarks:c.remarks||'',status:c.status,history:c.history||[],created:c.created_at,attachCount:c.attach_count||0,paidMonth:c.paid_month||''}));
   S.memos=mm.map(m=>({id:m.id,title:m.title,body:m.body||'',dept:m.audience_dept||'',pinned:!!m.pinned,attachCount:m.attach_count||0,by:m.created_by,created:m.created_at}));
+  S.salary={};sp.forEach(x=>S.salary[x.emp_id]={basic:+x.basic,allowances:x.allowances||[],deductions:x.deductions||[],epfOn:x.epf_on,socsoOn:x.socso_on,eisOn:x.eis_on,pcb:+x.pcb});
+  S.stat={};stt.forEach(x=>S.stat[x.kind]={rows:x.rows||[],updated:x.updated_at});
+  S.payslips=ps.map(p=>({id:p.id,empId:p.emp_id,month:p.month,status:p.status,data:p.data||{},net:+p.net,created:p.created_at,published:p.published_at}));
   S.memoReads={};mr.forEach(r=>{S.memoReads[r.memo_id+'|'+r.emp_id]=r.read_at});
   S.claimTypes=Array.isArray(st.claim_types)&&st.claim_types.length?st.claim_types:null;
   reindex();
@@ -164,6 +170,55 @@ function compressImage(file,maxSide,q){maxSide=maxSide||1000;q=q||.7;return new 
   img.onload=()=>{const s=Math.min(1,maxSide/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);
     c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);ok(c.toDataURL('image/jpeg',q))};
   img.onerror=()=>no(new Error('图片打不开'));img.src=url})}
+/* ---------- 工资单：计算 ---------- */
+const r2=n=>Math.round((+n||0)*100)/100;
+/* 在缴费表里查：工资落在哪一档，返回员工和公司各缴多少；表里没有就返回 null */
+function statLookup(kind,wage){const t=S.stat[kind];if(!t||!t.rows||!t.rows.length)return {missing:true};
+  const w=r2(wage);const row=t.rows.find(x=>w>=+x.from&&(x.to==null||x.to===''||w<=+x.to));
+  return row?{employee:+row.employee||0,employer:+row.employer||0}:{outOfRange:true}}
+function monthDays(month){const [y,m]=month.split('-').map(Number),last=month+'-'+pad(new Date(y,m,0).getDate()),today=ymd(new Date()),end=last>today?today:last,out=[];for(let d=month+'-01';d<=end;d=addDays(d,1))out.push(d);return out}
+/* 算某个人某个月的工资单（草稿）。所有数字之后 HR 都可以手改。 */
+function calcPayslip(empId,month){
+  const e=emp(empId),sp=S.salary[empId]||{basic:0,allowances:[],deductions:[],epfOn:true,socsoOn:true,eisOn:true,pcb:0},cfg=S.cfg,div=+cfg.payDivisor||26;
+  const days=monthDays(month),daily=sp.basic/div,hourly=(e&&e.rate>0)?e.rate:sp.basic/(div*8);
+  let absent=0,unpaid=0,lateMin=0,otN=0,otR=0;
+  days.forEach(d=>{const s=summary(empId,d);if(s.status==='缺勤')absent++;if(s.status==='请假'&&s.leave&&['无薪假','无薪缺席'].includes(s.leave.kind))unpaid++;if(s.late)lateMin+=s.late;
+    if(s.otOk){if(s.status==='休息日出勤')otR+=s.otOk;else otN+=s.otOk}});
+  const notes=[],earn=[],ded=[],employer=[];
+  if(!(sp.basic>0))notes.push('还没有设定基本月薪');
+  earn.push({k:'basic',name:'基本薪水',amount:r2(sp.basic)});
+  (sp.allowances||[]).forEach(a=>{if(+a.amount)earn.push({k:'allow',name:a.name||'津贴',amount:r2(a.amount)})});
+  const otPay=r2(otN/60*hourly*(+cfg.otMult||1.5)+otR/60*hourly*(+cfg.otMultRest||2));
+  if(otPay>0)earn.push({k:'ot',name:'加班费',amount:otPay,note:`${(otN/60).toFixed(1)} 小时 × ${cfg.otMult} 倍${otR?` + 休息日 ${(otR/60).toFixed(1)} 小时 × ${cfg.otMultRest} 倍`:''}`});
+  const dAbs=cfg.deductAbsent?r2(absent*daily):0,dUnp=cfg.deductUnpaid?r2(unpaid*daily):0,dLate=cfg.deductLate?r2(lateMin*(daily/8/60)):0;
+  if(dAbs>0)ded.push({k:'absent',name:'缺勤扣款',amount:dAbs,note:`${absent} 天`});
+  if(dUnp>0)ded.push({k:'unpaid',name:'无薪假扣款',amount:dUnp,note:`${unpaid} 天`});
+  if(dLate>0)ded.push({k:'late',name:'迟到扣款',amount:dLate,note:`${lateMin} 分钟`});
+  const wage=r2(sp.basic+(sp.allowances||[]).reduce((a,x)=>a+(+x.amount||0),0)+otPay-dAbs-dUnp-dLate);
+  [['epf','EPF',sp.epfOn],['socso','SOCSO',sp.socsoOn],['eis','EIS',sp.eisOn]].forEach(([k,name,on])=>{if(!on)return;const x=statLookup(k,wage);
+    if(x.missing){notes.push(`还没有上传 ${name} 缴费表，${name} 暂时没有扣`);return}
+    if(x.outOfRange){notes.push(`工资 RM ${wage.toFixed(2)} 超出 ${name} 缴费表的范围，请手动填写 ${name}`);return}
+    if(x.employee)ded.push({k,name:`${name}（员工）`,amount:r2(x.employee)});if(x.employer)employer.push({k,name:`${name}（公司缴纳）`,amount:r2(x.employer)})});
+  if(+sp.pcb)ded.push({k:'pcb',name:'PCB（所得税）',amount:r2(sp.pcb)});
+  (sp.deductions||[]).forEach(d=>{if(+d.amount)ded.push({k:'other',name:d.name||'其他扣款',amount:r2(d.amount)})});
+  const cl=S.claims.filter(c=>c.empId===empId&&c.status==='ok'&&!c.paidMonth);
+  if(cl.length)earn.push({k:'claim',name:'报销',amount:r2(cl.reduce((a,c)=>a+c.amount,0)),note:cl.map(c=>`${c.group}-${c.name} RM${c.amount.toFixed(2)}`).join('；')});
+  const data={month,name:e?e.name:'',empNo:e?e.empNo:'',dept:e?e.dept:'',earn,ded,employer,claimIds:cl.map(c=>c.id),wage,notes,stats:{absent,unpaid,lateMin,otNormalMin:otN,otRestMin:otR}};
+  return {data,net:netOf(data)}}
+const netOf=d=>r2(d.earn.reduce((a,x)=>a+(+x.amount||0),0)-d.ded.reduce((a,x)=>a+(+x.amount||0),0));
+/* 为所有设定了月薪的在职员工生成这个月的草稿；已发布的不动 */
+async function generatePayslips(month){let made=0,skipped=0;
+  for(const e of S.employees.filter(x=>x.active)){const sp=S.salary[e.id];if(!sp||!(sp.basic>0)){skipped++;continue}
+    const ex=S.payslips.find(p=>p.empId===e.id&&p.month===month);if(ex&&ex.status==='published'){skipped++;continue}
+    const c=calcPayslip(e.id,month);
+    must(await sb.from('payslips').upsert({emp_id:e.id,month,status:'draft',data:c.data,net:c.net},{onConflict:'emp_id,month'}));made++}
+  await reload();return {made,skipped}}
+async function savePayslipDraft(id,data){const net=netOf(data);const r=must(await sb.from('payslips').update({data,net}).eq('id',id).select('id'));if(!r||!r.length)throw new Error('这份工资单已经发布，不能再修改');await reload()}
+async function deletePayslip(id){must(await sb.from('payslips').delete().eq('id',id));await reload()}
+async function publishPayslips(month){const n=must(await sb.rpc('publish_payslips',{p_month:month}));await reload();return n}
+async function saveSalary(empId,o){must(await sb.from('salary_profiles').upsert({emp_id:empId,basic:o.basic||0,allowances:o.allowances||[],deductions:o.deductions||[],epf_on:!!o.epfOn,socso_on:!!o.socsoOn,eis_on:!!o.eisOn,pcb:o.pcb||0,updated_at:new Date().toISOString()}));await reload()}
+async function saveStatTable(kind,rows){must(await sb.from('statutory_tables').upsert({kind,rows,updated_at:new Date().toISOString(),updated_by:meId}));await reload()}
+
 /* ---------- HR 通告 ---------- */
 const memoSorted=()=>S.memos.slice().sort((a,b)=>(b.pinned-a.pinned)||(a.created<b.created?1:-1));
 const memoIsRead=(id,empId)=>!!S.memoReads[id+'|'+empId];
@@ -248,6 +303,6 @@ async function logout(){await sb.auth.signOut();location.reload()}
 
 return {boot,logout,reload,me,emp,isOffDay,employees:()=>S.employees.filter(e=>e.active),allEmployees:()=>S.employees,shifts:()=>S.shifts,S:()=>S,
   shiftOf,shiftCode,summary,stats,nextType,punch,photo,addRecord,editRecord,deleteRecord,addRequest,decide,canDecide,stepName,
-  setShift,setShifts,saveShift,addShift,setOffice,saveCfg,createUser,updateUser,setPassword,changeMyPassword,setClockMode,freePunch,setAvatar,resizeImage,compressImage,decideMany,memos:memoSorted,memoIsRead,unreadMemos,markMemoRead,addMemo,deleteMemo,memoAttachments,memoAudience,claims:()=>S.claims,claimTypes,saveClaimTypes,addClaim,claimAttachments,decideClaims,serviceYears,entitlement,leaveBalance,leaveCalendar,attachments,LEAVE_KINDS,
+  setShift,setShifts,saveShift,addShift,setOffice,saveCfg,createUser,updateUser,setPassword,changeMyPassword,setClockMode,freePunch,setAvatar,resizeImage,compressImage,decideMany,memos:memoSorted,memoIsRead,unreadMemos,markMemoRead,addMemo,deleteMemo,memoAttachments,memoAudience,claims:()=>S.claims,salary:()=>S.salary,statTables:()=>S.stat,payslips:()=>S.payslips,statLookup,calcPayslip,netOf,generatePayslips,savePayslipDraft,deletePayslip,publishPayslips,saveSalary,saveStatTable,claimTypes,saveClaimTypes,addClaim,claimAttachments,decideClaims,serviceYears,entitlement,leaveBalance,leaveCalendar,attachments,LEAVE_KINDS,
   records:()=>S.records,requests:()=>S.requests,cfg:()=>S.cfg,office:()=>S.office,PRESENT,
   util:{pad,ymd,addDays,at,hm,dow,prevWork}}})();

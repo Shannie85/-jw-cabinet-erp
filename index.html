@@ -111,6 +111,7 @@ body{margin:0;background:#dfe6f0;font-family:-apple-system,"PingFang SC","Micros
 .ymbar{display:flex;justify-content:space-between;align-items:center;margin:2px 0 12px}.ymbar button{border:0;background:#e9eef6;border-radius:10px;width:38px;height:34px;font-size:18px}
 .scan{background:#eef6ff;border:1px dashed #9cc7f7;border-radius:14px;padding:12px;display:grid;gap:8px;margin-bottom:12px}.scan b{font-size:15px}
 .sbtns{display:grid;grid-template-columns:1fr 1fr;gap:8px}.sbtn{display:block;text-align:center;padding:11px 6px;border-radius:12px;background:var(--blue);color:#fff;font-weight:600;font-size:14px;cursor:pointer}.sbtn.alt{background:#fff;color:var(--blue);border:1px solid #9cc7f7}.sbtn input{display:none}
+@media print{body.ps *{visibility:hidden}body.ps .print-area,body.ps .print-area *{visibility:visible}body.ps .print-area{position:absolute;left:0;top:0;width:100%;box-shadow:none}}
 </style>
 </head>
 <body>
@@ -148,7 +149,7 @@ body{margin:0;background:#dfe6f0;font-family:-apple-system,"PingFang SC","Micros
         <button class="qa" onclick="openLeave('sum')"><i>🏖️</i>请假中心<em id="qaApprN" style="display:none"></em></button>
         <button class="qa" onclick="go('ot')"><i>⏰</i>加班</button>
         <button class="qa" onclick="openClaim('sum')"><i>🧾</i>报销<em id="qaClN" style="display:none"></em></button>
-        <button class="qa" onclick="openSoon('payslip')"><i>💵</i>工资单</button>
+        <button class="qa" onclick="openPayslip()"><i>💵</i>工资单<em id="qaPsN" style="display:none"></em></button>
         <button class="qa" onclick="openMemo()"><i>📣</i>HR 通告<em id="qaMemoN" style="display:none"></em></button>
       </div>
       <div class="gtitle">管理与设置</div>
@@ -175,6 +176,7 @@ body{margin:0;background:#dfe6f0;font-family:-apple-system,"PingFang SC","Micros
     <div class="tabs" id="clTabs"></div>
     <div id="clBody"></div>
   </section>
+  <section class="page" id="payslip"><button class="back" onclick="go('home')">‹ 首页</button><h2>工资单</h2><div id="psBody"></div></section>
   <section class="page" id="memo"><button class="back" onclick="go('home')">‹ 首页</button><h2>HR 通告</h2><div id="memoBody"></div></section>
   <section class="page" id="att"><button class="back" onclick="go('home')">‹ 首页</button><h2>考勤数据</h2>
     <div class="ymbar"><button onclick="atMonth(-1)">‹</button><b id="atYM"></b><button onclick="atMonth(1)">›</button></div>
@@ -219,8 +221,8 @@ let me=null;
 let curPage='home';
 
 let tt;function toast(t,s,err){$('tT').textContent=t;$('tS').textContent=s||'';$('tIc').textContent=err?'!':'✓';$('toast').classList.toggle('err',!!err);$('toast').classList.add('show');clearTimeout(tt);tt=setTimeout(()=>$('toast').classList.remove('show'),3800)}
-function go(p){curPage=p;['home','history','schedule','requests','leave','claim','memo','att','ot','soon','settings'].forEach(x=>$(x).style.display=x===p?'block':'none');
-  document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===(p==='leave'?'requests':['att','ot','soon','claim','memo'].includes(p)?'home':p)));render();scrollTo(0,0)}
+function go(p){curPage=p;['home','history','schedule','requests','leave','claim','memo','payslip','att','ot','soon','settings'].forEach(x=>$(x).style.display=x===p?'block':'none');
+  document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===(p==='leave'?'requests':['att','ot','soon','claim','memo','payslip'].includes(p)?'home':p)));render();scrollTo(0,0)}
 
 /* ---------- 画面 ---------- */
 function render(){
@@ -241,8 +243,8 @@ function render(){
   [$('bellN')].forEach(x=>{x.style.display=mine?'':'none';x.textContent=mine});
   const loc=I18N.lang==='en'?'en-GB':'zh-CN';$('dtWd').textContent=d.toLocaleDateString(loc,{weekday:'long'});$('dtFull').textContent=d.toLocaleDateString(loc,{year:'numeric',month:'long',day:'numeric'});
   $('adminLink').style.display=me.role!=='employee'?'':'none';
-  const ap=DB.requests().filter(q=>DB.canDecide(q,me)).length;$('qaApprN').style.display=ap&&me.role!=='employee'?'':'none';const um=DB.unreadMemos(me.id).length;$('qaMemoN').style.display=um?'':'none';$('qaMemoN').textContent=um;const cp=DB.claims().filter(c=>DB.canDecide(c,me)).length;$('qaClN').style.display=cp&&me.role!=='employee'?'':'none';$('qaClN').textContent=cp;$('qaApprN').textContent=ap;
-  if(curPage==='history')renderHist();if(curPage==='schedule')renderSch();if(curPage==='requests')renderReq();if(curPage==='leave')renderLeave();if(curPage==='claim')renderClaim();if(curPage==='memo')renderMemo();if(curPage==='att')renderAtt();if(curPage==='ot')renderOT();if(curPage==='soon')renderSoon();if(curPage==='settings')renderSet();
+  const ap=DB.requests().filter(q=>DB.canDecide(q,me)).length;$('qaApprN').style.display=ap&&me.role!=='employee'?'':'none';const pn=myPayslips().filter(p=>!psSeen().includes(p.id)).length;$('qaPsN').style.display=pn?'':'none';$('qaPsN').textContent=pn;const um=DB.unreadMemos(me.id).length;$('qaMemoN').style.display=um?'':'none';$('qaMemoN').textContent=um;const cp=DB.claims().filter(c=>DB.canDecide(c,me)).length;$('qaClN').style.display=cp&&me.role!=='employee'?'':'none';$('qaClN').textContent=cp;$('qaApprN').textContent=ap;
+  if(curPage==='history')renderHist();if(curPage==='schedule')renderSch();if(curPage==='requests')renderReq();if(curPage==='leave')renderLeave();if(curPage==='claim')renderClaim();if(curPage==='memo')renderMemo();if(curPage==='payslip')renderPayslip();if(curPage==='att')renderAtt();if(curPage==='ot')renderOT();if(curPage==='soon')renderSoon();if(curPage==='settings')renderSet();
 }
 setInterval(async()=>{if(me&&!$('cam').classList.contains('show')&&!$('sheet').classList.contains('show')){try{await DB.reload()}catch(e){}render()}},30000);
 
@@ -474,6 +476,25 @@ function renderMemo(){
     box.innerHTML=`<button class="back" onclick="memoBack()">‹ 全部通告</button><div class="card"><div class="hd"><span>${m.pinned?'📌 ':''}${esc(m.title)}</span></div><span class="sub">${m.created.slice(0,10)} · ${m.dept?esc(m.dept):'全公司'}</span><div style="white-space:pre-wrap;margin-top:10px;line-height:1.6">${esc(m.body)}</div>${m.attachCount&&!MM.att.length?'<span class="sub" style="margin-top:8px">附件加载中…</span>':''}${MM.att.map((x,i)=>/^data:application\/pdf/.test(x)?`<button class="lnk" style="display:block" onclick="openPdf(${i})">📄 打开 PDF 附件 ${i+1}</button>`:`<p style="text-align:center"><img src="${x}" style="max-width:100%;border-radius:12px"></p>`).join('')}</div>`;return}}
   box.innerHTML=L.map(m=>{const rd=DB.memoIsRead(m.id,me.id);return `<div class="card" onclick="openMemoItem('${m.id}')" style="cursor:pointer"><div class="hd"><span>${rd?'':'<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--blue);margin-right:6px"></span>'}${m.pinned?'📌 ':''}${esc(m.title)}</span><span class="sub" style="display:inline">${m.created.slice(5,10)}</span></div><span class="sub">${m.dept?esc(m.dept):'全公司'}${m.attachCount?' · 📎 '+m.attachCount:''}</span><span style="display:block;margin-top:4px;color:#3a4357;font-size:14px">${esc(m.body.slice(0,70))}${m.body.length>70?'…':''}</span></div>`}).join('')||'<p class="sub">还没有通告</p>'}
 async function openPdf(i){try{const b=await (await fetch(MM.att[i])).blob();window.open(URL.createObjectURL(b),'_blank')}catch(e){toast('打不开',e.message,true)}}
+
+/* ---------- 工资单（只能看到自己已发布的） ---------- */
+const PS={open:null};
+const psSeen=()=>{try{return JSON.parse(localStorage.getItem('psSeen:'+me.id)||'[]')}catch(e){return[]}};
+const psMark=id=>{try{const a=psSeen();if(!a.includes(id)){a.push(id);localStorage.setItem('psSeen:'+me.id,JSON.stringify(a))}}catch(e){}};
+const myPayslips=()=>DB.payslips().filter(p=>p.empId===me.id&&p.status==='published').sort((a,b)=>a.month<b.month?1:-1);
+function openPayslip(){PS.open=null;go('payslip')}
+function renderPayslip(){const L=myPayslips(),box=$('psBody');
+  if(PS.open){const p=L.find(x=>x.id===PS.open);if(p){psMark(p.id);box.innerHTML=psDetail(p);return}PS.open=null}
+  const seen=psSeen();
+  box.innerHTML=L.map(p=>`<div class="card" onclick="PS.open='${p.id}';renderPayslip();render()" style="cursor:pointer"><div class="hd"><span>${seen.includes(p.id)?'':'<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--blue);margin-right:6px"></span>'}${p.month} 工资单</span><b>RM ${fmtM(p.net)}</b></div><span class="sub">已发布 ${String(p.published).slice(0,10)}</span></div>`).join('')||'<p class="sub">还没有工资单。HR 发布后会显示在这里。</p>'}
+function psDetail(p){const d=p.data,sum=a=>a.reduce((x,y)=>x+(+y.amount||0),0),row=(x,neg)=>`<div class="sch"><span>${esc(x.name)}${x.note?`<span class="sub">${esc(x.note)}</span>`:''}</span><b>${neg?'−':''}RM ${fmtM(x.amount)}</b></div>`;
+  return `<button class="back" onclick="PS.open=null;renderPayslip()">‹ 全部工资单</button><div class="card print-area"><div class="hd"><span>${p.month} 工资单</span></div><span class="sub">${esc(d.name)}${d.empNo?' · '+esc(d.empNo):''}${d.dept?' · '+esc(d.dept):''}</span>
+  <div class="gtitle" style="margin:12px 0 4px">收入</div>${d.earn.map(x=>row(x)).join('')}<div class="sch"><span><b>应发合计</b></span><b>RM ${fmtM(sum(d.earn))}</b></div>
+  <div class="gtitle" style="margin:12px 0 4px">扣款</div>${d.ded.map(x=>row(x,true)).join('')||'<span class="sub">没有扣款</span>'}<div class="sch"><span><b>扣款合计</b></span><b>−RM ${fmtM(sum(d.ded))}</b></div>
+  <div class="sch" style="font-size:18px"><span><b>实发</b></span><b style="color:var(--green)">RM ${fmtM(p.net)}</b></div>
+  ${(d.employer||[]).length?`<div class="gtitle" style="margin:12px 0 4px">公司另外缴纳（不从你的工资扣）</div>${d.employer.map(x=>row(x)).join('')}`:''}</div>
+  <button class="btn b w" onclick="printPs()">🖨 打印 / 存为 PDF</button>`}
+function printPs(){document.body.classList.add('ps');setTimeout(()=>{print();document.body.classList.remove('ps')},50)}
 
 /* ---------- 考勤数据 / 加班 / 即将推出 ---------- */
 const AT={ym:ymd(new Date()).slice(0,7)},OTM={ym:ymd(new Date()).slice(0,7)};
