@@ -145,7 +145,7 @@ body{margin:0;background:#dfe6f0;font-family:-apple-system,"PingFang SC","Micros
         <button class="qa" onclick="go('att')"><i>📊</i>考勤数据</button>
         <button class="qa" onclick="openLeave('sum')"><i>🏖️</i>请假中心<em id="qaApprN" style="display:none"></em></button>
         <button class="qa" onclick="go('ot')"><i>⏰</i>加班</button>
-        <button class="qa" onclick="openSoon('claim')"><i>🧾</i>报销</button>
+        <button class="qa" onclick="openClaim('sum')"><i>🧾</i>报销<em id="qaClN" style="display:none"></em></button>
         <button class="qa" onclick="openSoon('payslip')"><i>💵</i>工资单</button>
         <button class="qa" onclick="openSoon('memo')"><i>📣</i>HR 通告</button>
       </div>
@@ -167,6 +167,11 @@ body{margin:0;background:#dfe6f0;font-family:-apple-system,"PingFang SC","Micros
     <div class="lvh"><div class="avatar" id="lvAv" style="width:48px;height:48px;font-size:20px;flex:none"></div><div><b id="lvName"></b><span class="sub" id="lvSub"></span></div></div>
     <div class="tabs" id="lvTabs"></div>
     <div id="lvBody"></div>
+  </section>
+  <section class="page" id="claim"><button class="back" onclick="go('home')">‹ 首页</button>
+    <div class="lvh"><div class="avatar" id="clhAv" style="width:48px;height:48px;font-size:20px;flex:none"></div><div><b id="clhName"></b><span class="sub" id="clhSub"></span></div></div>
+    <div class="tabs" id="clTabs"></div>
+    <div id="clBody"></div>
   </section>
   <section class="page" id="att"><button class="back" onclick="go('home')">‹ 首页</button><h2>考勤数据</h2>
     <div class="ymbar"><button onclick="atMonth(-1)">‹</button><b id="atYM"></b><button onclick="atMonth(1)">›</button></div>
@@ -211,8 +216,8 @@ let me=null;
 let curPage='home';
 
 let tt;function toast(t,s,err){$('tT').textContent=t;$('tS').textContent=s||'';$('tIc').textContent=err?'!':'✓';$('toast').classList.toggle('err',!!err);$('toast').classList.add('show');clearTimeout(tt);tt=setTimeout(()=>$('toast').classList.remove('show'),3800)}
-function go(p){curPage=p;['home','history','schedule','requests','leave','att','ot','soon','settings'].forEach(x=>$(x).style.display=x===p?'block':'none');
-  document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===(p==='leave'?'requests':['att','ot','soon'].includes(p)?'home':p)));render();scrollTo(0,0)}
+function go(p){curPage=p;['home','history','schedule','requests','leave','claim','att','ot','soon','settings'].forEach(x=>$(x).style.display=x===p?'block':'none');
+  document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===(p==='leave'?'requests':['att','ot','soon','claim'].includes(p)?'home':p)));render();scrollTo(0,0)}
 
 /* ---------- 画面 ---------- */
 function render(){
@@ -233,8 +238,8 @@ function render(){
   [$('bellN')].forEach(x=>{x.style.display=mine?'':'none';x.textContent=mine});
   const loc=I18N.lang==='en'?'en-GB':'zh-CN';$('dtWd').textContent=d.toLocaleDateString(loc,{weekday:'long'});$('dtFull').textContent=d.toLocaleDateString(loc,{year:'numeric',month:'long',day:'numeric'});
   $('adminLink').style.display=me.role!=='employee'?'':'none';
-  const ap=DB.requests().filter(q=>DB.canDecide(q,me)).length;$('qaApprN').style.display=ap&&me.role!=='employee'?'':'none';$('qaApprN').textContent=ap;
-  if(curPage==='history')renderHist();if(curPage==='schedule')renderSch();if(curPage==='requests')renderReq();if(curPage==='leave')renderLeave();if(curPage==='att')renderAtt();if(curPage==='ot')renderOT();if(curPage==='soon')renderSoon();if(curPage==='settings')renderSet();
+  const ap=DB.requests().filter(q=>DB.canDecide(q,me)).length;$('qaApprN').style.display=ap&&me.role!=='employee'?'':'none';const cp=DB.claims().filter(c=>DB.canDecide(c,me)).length;$('qaClN').style.display=cp&&me.role!=='employee'?'':'none';$('qaClN').textContent=cp;$('qaApprN').textContent=ap;
+  if(curPage==='history')renderHist();if(curPage==='schedule')renderSch();if(curPage==='requests')renderReq();if(curPage==='leave')renderLeave();if(curPage==='claim')renderClaim();if(curPage==='att')renderAtt();if(curPage==='ot')renderOT();if(curPage==='soon')renderSoon();if(curPage==='settings')renderSet();
 }
 setInterval(async()=>{if(me&&!$('cam').classList.contains('show')&&!$('sheet').classList.contains('show')){try{await DB.reload()}catch(e){}render()}},30000);
 
@@ -324,6 +329,68 @@ async function lvRun(ids,ok,c){if(submitting)return;submitting=true;$('sheet').c
 function lvHist(){const L=DB.requests().filter(q=>q.empId===me.id&&q.type==='leave');
   return L.map(q=>`<div class="card"><div class="hd"><span>${typeLabel(q)}</span><span class="chip c-${q.status}">${DB.stepName[q.status]}</span></div>${esc(detail(q))}<span class="sub">原因：${esc(q.reason)}</span>${q.attachCount?`<button class="lnk" onclick="viewAttach('${q.id}')">📎 附件 (${q.attachCount})</button>`:''}${q.history.map(h=>`<span class="sub">${h.act==='ok'?'✅':'❌'} ${esc((DB.emp(h.by)||{}).name||'')} ${h.act==='ok'?'批准':'拒绝'}${h.comment?'：'+esc(h.comment):''}</span>`).join('')}</div>`).join('')||'<p class="sub">还没有请假记录</p>'}
 async function viewAttach(id){try{const a=await DB.attachments(id);$('sheetBody').innerHTML=`<h3>附件</h3>${a.map(x=>`<p style="text-align:center"><img src="${x}" style="max-width:100%;border-radius:12px"></p>`).join('')||'<p class="sub">没有附件</p>'}<p><button class="btn b w" onclick="$('sheet').classList.remove('show')">关闭</button></p>`;$('sheet').classList.add('show')}catch(e){toast('打不开',e.message,true)}}
+
+/* ---------- 报销中心：概览 / 新增报销 / 审批 / 历史 ---------- */
+const CL={tab:'sum',files:[],pick:{},drawn:'',payManual:false};
+const fmtM=n=>Number(n||0).toFixed(2);
+function openClaim(tab){CL.tab=tab||'sum';CL.drawn='';go('claim')}
+function clTab(t){CL.tab=t;CL.drawn='';renderClaim()}
+const myClaims=()=>DB.claims().filter(c=>c.empId===me.id);
+const clToDecide=()=>DB.claims().filter(c=>DB.canDecide(c,me));
+function renderClaim(){
+  if(!me)return;
+  setAv($('clhAv'),me);$('clhName').textContent=me.name;$('clhSub').textContent=[me.empNo,me.dept].filter(Boolean).join(' · ');
+  const canAppr=me.role!=='employee',pend=clToDecide();
+  $('clTabs').innerHTML=[['sum','概览'],['new','新增报销'],...(canAppr?[['appr','审批']]:[]),['hist','历史']].map(([k,t])=>`<button class="${CL.tab===k?'on':''}" onclick="clTab('${k}')">${t}${k==='appr'&&pend.length?`<em>${pend.length}</em>`:''}</button>`).join('');
+  if(CL.tab==='new'&&CL.drawn==='new')return;        /* 正在填表时不刷新，免得清掉已填的内容 */
+  $('clBody').innerHTML=CL.tab==='sum'?clSum():CL.tab==='new'?clNew():CL.tab==='appr'?clAppr():clHist();
+  CL.drawn=CL.tab==='new'?'new':'x';
+  if(CL.tab==='new'){CL.payManual=false;clGroupChange();clAttDraw()}}
+function clSum(){const ms=ymd(new Date()).slice(0,7),ys=ms.slice(0,4),L=myClaims(),sum=f=>L.filter(f).reduce((a,c)=>a+c.amount,0),card=(k,v)=>`<div class="card"><small>${k}</small><b>RM ${fmtM(v)}</b></div>`,byG={};
+  L.filter(c=>c.status!=='no'&&String(c.date).slice(0,4)===ys).forEach(c=>byG[c.group]=(byG[c.group]||0)+c.amount);
+  return `<div class="stats">${card('本月已批准',sum(c=>c.status==='ok'&&String(c.date).slice(0,7)===ms))}${card('待审批',sum(c=>c.status==='pm'||c.status==='hr'))}${card('今年已批准',sum(c=>c.status==='ok'&&String(c.date).slice(0,4)===ys))}<div class="card"><small>今年报销单数</small><b>${L.filter(c=>String(c.date).slice(0,4)===ys).length}</b></div></div>
+  <div class="card"><div class="hd"><span>按类别（今年，含待审批）</span></div>${Object.entries(byG).map(([g,v])=>`<div class="sch"><span>${esc(g)}</span><b>RM ${fmtM(v)}</b></div>`).join('')||'<span class="sub">还没有报销记录</span>'}</div>
+  <button class="btn b w" onclick="clTab('new')">＋ 新增报销</button>`}
+function clNew(){const t=ymd(new Date()),T=DB.claimTypes();
+  return `<div class="card"><div class="f">
+  <label>费用类别 *<select id="clGroup" onchange="clGroupChange()">${T.map(x=>`<option value="${esc(x.group)}">${esc(x.group)}</option>`).join('')}</select></label>
+  <label>费用项目 *<select id="clItem"></select></label>
+  <label>收据日期<input type="date" id="clDate" value="${t}" max="${t}"></label>
+  <label>收据号码 *<input id="clNo" autocomplete="off"></label>
+  <label>收据金额（税前）RM *<input id="clAmt" type="number" step="0.01" min="0" inputmode="decimal" oninput="clCalc()"></label>
+  <label>税额 GST RM<input id="clGst" type="number" step="0.01" min="0" value="0.00" inputmode="decimal" oninput="clCalc()"></label>
+  <label>可报销金额 RM *<input id="clPay" type="number" step="0.01" min="0" inputmode="decimal" oninput="CL.payManual=true"></label>
+  <label>备注（可不填）<input id="clRem"></label>
+  <div style="color:var(--mute);font-size:13px">附件（收据照片）</div><div class="att" id="clAtt"></div>
+  <label style="display:block;text-align:center;padding:11px;border-radius:12px;background:#e8eef7;color:#1d2433;font-weight:600;cursor:pointer;font-size:15px">📷 拍收据<input type="file" accept="image/*" capture="environment" style="display:none" onchange="clAddFiles(this)"></label>
+  </div><button class="btn b w" style="margin-top:12px" onclick="clSubmit()">提交报销</button>`}
+function clGroupChange(){const T=DB.claimTypes(),g=T.find(x=>x.group===$('clGroup').value)||T[0];$('clItem').innerHTML=(g?g.names:[]).map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('')}
+function clCalc(){if(!CL.payManual)$('clPay').value=((+$('clAmt').value||0)+(+$('clGst').value||0)).toFixed(2)}
+function clAttDraw(){$('clAtt').innerHTML=CL.files.map((f,i)=>`<span class="th"><img src="${f}"><b onclick="clDelFile(${i})">×</b></span>`).join('')+(CL.files.length<3?`<label class="addp">＋<input type="file" accept="image/*" multiple style="display:none" onchange="clAddFiles(this)"></label>`:'')+(CL.files.length?`<button class="lnk" onclick="CL.files=[];clAttDraw()">清除全部</button>`:'')}
+function clDelFile(i){CL.files.splice(i,1);clAttDraw()}
+async function clAddFiles(inp){try{for(const f of [...inp.files]){if(CL.files.length>=3)break;CL.files.push(await DB.compressImage(f))}
+  if(CL.files.reduce((a,x)=>a+x.length,0)>650000){CL.files.pop();toast('附件太大','请少选几张，或选小一点的照片',true)}}catch(e){toast('没成功',e.message,true)}inp.value='';clAttDraw()}
+async function clSubmit(){if(submitting)return;
+  const g=$('clGroup').value,n=$('clItem').value,no=$('clNo').value.trim(),r=+$('clAmt').value,gst=+$('clGst').value||0,pay=+$('clPay').value,d=$('clDate').value;
+  if(!no)return toast('请填写收据号码','',true);
+  if(!(r>0))return toast('请填写收据金额','',true);
+  if(!(pay>0))return toast('请填写可报销金额','',true);
+  if(pay>r+gst+0.001)return toast('金额不对','可报销金额不能超过收据金额加税额',true);
+  if(!d||d>ymd(new Date()))return toast('日期不对','收据日期不能是将来',true);
+  submitting=true;try{const q=await DB.addClaim({empId:me.id,group:g,name:n,date:d,receiptNo:no,receipt:r,gst,amount:pay,remarks:$('clRem').value.trim(),attachments:CL.files});
+    CL.files=[];CL.tab='hist';CL.drawn='';toast('已提交',DB.stepName[q.status]);renderClaim()}catch(e){toast('提交没成功',e.message,true)}finally{submitting=false}}
+function clAppr(){const L=clToDecide(),sel=L.filter(c=>CL.pick[c.id]);
+  return `<div class="selbar"><label class="chk"><input type="checkbox" ${L.length&&sel.length===L.length?'checked':''} onchange="clPickAll(this.checked)"> 全选</label><span class="badge">${L.length}</span></div>`+
+  (L.map(c=>{const e=DB.emp(c.empId)||{name:'?'};return `<div class="card ap"><input type="checkbox" ${CL.pick[c.id]?'checked':''} onchange="CL.pick['${c.id}']=this.checked;CL.drawn='';renderClaim()"><div style="flex:1;min-width:0"><b>${esc(e.name)}</b><span class="sub">${esc(c.group)} › ${esc(c.name)}</span><span><b>RM ${fmtM(c.amount)}</b></span><span class="sub">收据号码：${esc(c.receiptNo)} · ${c.date}</span>${c.remarks?`<span class="sub">备注：${esc(c.remarks)}</span>`:''}${c.attachCount?`<button class="lnk" onclick="viewClAttach('${c.id}')">📎 附件 (${c.attachCount})</button>`:''}</div><div class="who"><div class="avatar" style="width:44px;height:44px;font-size:17px;${e.avatar?`background-image:url(${e.avatar})`:''}">${e.avatar?'':esc((e.name[0]||'?').toUpperCase())}</div><span class="sub">${esc(e.empNo||'')}</span></div></div>`}).join('')||'<p class="sub">没有需要审批的报销单 🎉</p>')+
+  (L.length?`<div class="bulk"><button class="btn rj" onclick="clDecide(false)">拒绝 (${sel.length})</button><button class="btn ok" onclick="clDecide(true)">批准 (${sel.length})</button></div>`:'')}
+function clPickAll(v){clToDecide().forEach(c=>CL.pick[c.id]=v);CL.drawn='';renderClaim()}
+function clDecide(ok){const ids=clToDecide().filter(c=>CL.pick[c.id]).map(c=>c.id);if(!ids.length)return toast('请先勾选','在要处理的申请前面打勾',true);
+  if(ok)return clRun(ids,true,'');
+  $('sheetBody').innerHTML=`<h3>拒绝申请</h3><div class="f"><label>拒绝原因（可不填）<input id="fRej"></label></div><p style="display:flex;gap:10px"><button class="btn g" style="background:#e8eef7;color:#333" onclick="$('sheet').classList.remove('show')">取消</button><button class="btn b" style="flex:1" onclick="clRun(${JSON.stringify(ids).replace(/"/g,'&quot;')},false,$('fRej').value)">确定拒绝</button></p>`;$('sheet').classList.add('show')}
+async function clRun(ids,ok,c){if(submitting)return;submitting=true;$('sheet').classList.remove('show');
+  try{const n=await DB.decideClaims(ids,ok,c);CL.pick={};CL.drawn='';toast(ok?'已批准':'已拒绝',n+' 张');render()}catch(e){toast('没成功',e.message,true)}finally{submitting=false}}
+function clHist(){return myClaims().map(c=>`<div class="card"><div class="hd"><span>${esc(c.group)} › ${esc(c.name)}</span><span class="chip c-${c.status}">${DB.stepName[c.status]}</span></div><b>RM ${fmtM(c.amount)}</b><span class="sub">收据号码：${esc(c.receiptNo)} · ${c.date}</span>${c.remarks?`<span class="sub">备注：${esc(c.remarks)}</span>`:''}${c.attachCount?`<button class="lnk" onclick="viewClAttach('${c.id}')">📎 附件 (${c.attachCount})</button>`:''}${c.history.map(h=>`<span class="sub">${h.act==='ok'?'✅':'❌'} ${esc((DB.emp(h.by)||{}).name||'')} ${h.act==='ok'?'批准':'拒绝'}${h.comment?'：'+esc(h.comment):''}</span>`).join('')}</div>`).join('')||'<p class="sub">还没有报销记录</p>'}
+async function viewClAttach(id){try{const a=await DB.claimAttachments(id);$('sheetBody').innerHTML=`<h3>附件</h3>${a.map(x=>`<p style="text-align:center"><img src="${x}" style="max-width:100%;border-radius:12px"></p>`).join('')||'<p class="sub">没有附件</p>'}<p><button class="btn b w" onclick="$('sheet').classList.remove('show')">关闭</button></p>`;$('sheet').classList.add('show')}catch(e){toast('打不开',e.message,true)}}
 
 /* ---------- 考勤数据 / 加班 / 即将推出 ---------- */
 const AT={ym:ymd(new Date()).slice(0,7)},OTM={ym:ymd(new Date()).slice(0,7)};

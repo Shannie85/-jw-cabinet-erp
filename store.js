@@ -16,7 +16,7 @@ const isOffDay=d=>{const w=dow(d);return w===0||(w===6&&!(S.cfg.satFrom&&d>=S.cf
 const prevWork=d=>{let x=addDays(d,-1);while(isOffDay(x))x=addDays(x,-1);return x};
 const PRESENT=['正常','迟到','早退','迟到早退','漏打卡','上班中','休息日出勤'];
 const stepName={pm:'待主管审批',hr:'待HR审批',ok:'已批准',no:'已拒绝'};
-let S={employees:[],shifts:[],schedule:{},records:[],requests:[],audit:[],office:null,cfg:{grace:5,otMin:30,otMult:1.5,satFrom:'',annualTiers:[8,12,16],medTiers:[14,18,22]}};
+let S={employees:[],shifts:[],schedule:{},records:[],requests:[],claims:[],claimTypes:null,audit:[],office:null,cfg:{grace:5,otMin:30,otMult:1.5,satFrom:'',annualTiers:[8,12,16],medTiers:[14,18,22]}};
 let idx={},meId=null;
 const must=({data,error})=>{if(error){const m=error.message||String(error);throw new Error(/duplicate key/.test(m)&&/email/.test(m)?'这个邮箱已经注册过了':/duplicate key/.test(m)&&/emp_no/.test(m)?'这个工号已经有人用了':m)}return data};
 const normT=t=>new Date(t).toISOString();
@@ -27,7 +27,7 @@ async function fetchAll(make){const out=[];for(let i=0;;i+=1000){const d=must(aw
 /* 把线上数据读进内存 */
 async function reload(){
   const since=addDays(ymd(new Date()),-100)+'T00:00:00';
-  const [pr,co,sh,so,se,pu,rq,au]=await Promise.all([
+  const [pr,co,sh,so,se,pu,rq,au,cl]=await Promise.all([
     sb.from('profiles').select('*').then(must),
     sb.from('compensation').select('*').then(must),
     sb.from('shifts').select('*').order('id').then(must),
@@ -35,7 +35,8 @@ async function reload(){
     sb.from('settings').select('*').then(must),
     fetchAll(()=>sb.from('punches').select('id,emp_id,type,t,method,dist,face,has_photo,source,by_id,note,lat,lng').gte('t',since).order('t')),
     fetchAll(()=>sb.from('requests').select('id,type,emp_id,date,to_date,days,kind,hours,ptype,time,reason,status,history,created_at,attach_count').order('created_at',{ascending:false})),
-    sb.from('audit').select('*').order('t',{ascending:false}).limit(300).then(r=>r.error?[]:r.data)]);
+    sb.from('audit').select('*').order('t',{ascending:false}).limit(300).then(r=>r.error?[]:r.data),
+    fetchAll(()=>sb.from('claims').select('id,emp_id,group_name,claim_name,claim_date,receipt_no,receipt_amount,gst_amount,claim_amount,remarks,status,history,created_at,attach_count').order('created_at',{ascending:false}))]);
   const rate={};co.forEach(c=>rate[c.emp_id]=+c.rate);
   S.employees=pr.map(p=>({id:p.id,name:p.name,dept:p.dept,role:p.role,managerId:p.manager_id,shiftId:p.shift_id,rate:rate[p.id]||0,email:p.email,active:p.active,avatar:p.avatar||null,clockMode:p.clock_mode||'office',empNo:p.emp_no||'',hireDate:p.hire_date||''}));
   S.shifts=sh.map(s=>({id:s.id,name:s.name,start:s.start_time,end:s.end_time,color:s.color}));
@@ -45,6 +46,8 @@ async function reload(){
   S.records=pu.map(r=>({id:r.id,empId:r.emp_id,type:r.type,t:normT(r.t),method:r.method,dist:r.dist,face:r.face,hasPhoto:r.has_photo,lat:r.lat==null?null:+r.lat,lng:r.lng==null?null:+r.lng,source:r.source,byId:r.by_id,note:r.note}));
   S.requests=rq.map(q=>({id:q.id,type:q.type,empId:q.emp_id,date:q.date,to:q.to_date||q.date,days:q.days,kind:q.kind,hours:q.hours==null?null:+q.hours,ptype:q.ptype,time:q.time,reason:q.reason,status:q.status,history:q.history||[],created:q.created_at,attachCount:q.attach_count||0}));
   S.audit=au.map(a=>({id:a.id,t:a.t,byId:a.by_id,action:a.action,detail:a.detail}));
+  S.claims=cl.map(c=>({id:c.id,empId:c.emp_id,group:c.group_name,name:c.claim_name,date:c.claim_date,receiptNo:c.receipt_no,receipt:+c.receipt_amount,gst:+c.gst_amount,amount:+c.claim_amount,remarks:c.remarks||'',status:c.status,history:c.history||[],created:c.created_at,attachCount:c.attach_count||0}));
+  S.claimTypes=Array.isArray(st.claim_types)&&st.claim_types.length?st.claim_types:null;
   reindex();
 }
 
@@ -157,6 +160,18 @@ function compressImage(file,maxSide,q){maxSide=maxSide||1000;q=q||.7;return new 
   img.onload=()=>{const s=Math.min(1,maxSide/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);
     c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);ok(c.toDataURL('image/jpeg',q))};
   img.onerror=()=>no(new Error('图片打不开'));img.src=url})}
+/* ---------- 报销 ---------- */
+const DEFAULT_CLAIM_TYPES=[{group:'交通费',names:['油费','停车费','过路费','公共交通','其他']},{group:'招待费',names:['客户招待','员工聚餐','其他']},{group:'医药费',names:['门诊','药费','其他']},{group:'办公费用',names:['文具','电话/网络','其他']},{group:'差旅费',names:['住宿','机票/车票','津贴','其他']},{group:'其他费用',names:['其他']}];
+const claimTypes=()=>S.claimTypes||DEFAULT_CLAIM_TYPES;
+async function saveClaimTypes(arr){must(await sb.from('settings').upsert({key:'claim_types',value:arr}));S.claimTypes=arr}
+async function addClaim(o){const row={emp_id:o.empId,group_name:o.group,claim_name:o.name,claim_date:o.date,receipt_no:o.receiptNo,receipt_amount:o.receipt,gst_amount:o.gst||0,claim_amount:o.amount,remarks:o.remarks||''};
+  if(o.attachments&&o.attachments.length)row.attachments=o.attachments;
+  const r=await sb.from('claims').insert(row).select('status').single();
+  if(r.error){const m=r.error.message||'';throw new Error(/claims_no_duplicate/.test(m)?'这张收据已经报销过了（同一个收据号码和金额）':/claims_check|claim_amount/.test(m)&&/check/.test(m)?'可报销金额不能超过收据金额加税额':m)}
+  await reload();return {status:r.data.status}}
+async function claimAttachments(id){const d=must(await sb.from('claims').select('attachments').eq('id',id).single());return d.attachments||[]}
+async function decideClaims(ids,ok,comment){let n=0,err=null;for(const id of ids){const r=await sb.rpc('decide_claim',{p_id:id,p_ok:ok,p_comment:comment||''});if(r.error){err=r.error.message}else n++}
+  await reload();if(err&&!n)throw new Error(err);return n}
 /* 批量审批：一张张处理，最后只刷新一次；返回成功处理了几张 */
 async function decideMany(ids,ok,comment){let n=0,err=null;for(const id of ids){const r=await sb.rpc('decide_request',{p_id:id,p_ok:ok,p_comment:comment||''});if(r.error){err=r.error.message}else n++}
   await reload();if(err&&!n)throw new Error(err);return n}
@@ -217,6 +232,6 @@ async function logout(){await sb.auth.signOut();location.reload()}
 
 return {boot,logout,reload,me,emp,isOffDay,employees:()=>S.employees.filter(e=>e.active),allEmployees:()=>S.employees,shifts:()=>S.shifts,S:()=>S,
   shiftOf,shiftCode,summary,stats,nextType,punch,photo,addRecord,editRecord,deleteRecord,addRequest,decide,canDecide,stepName,
-  setShift,setShifts,saveShift,addShift,setOffice,saveCfg,createUser,updateUser,setPassword,changeMyPassword,setClockMode,freePunch,setAvatar,resizeImage,compressImage,decideMany,serviceYears,entitlement,leaveBalance,leaveCalendar,attachments,LEAVE_KINDS,
+  setShift,setShifts,saveShift,addShift,setOffice,saveCfg,createUser,updateUser,setPassword,changeMyPassword,setClockMode,freePunch,setAvatar,resizeImage,compressImage,decideMany,claims:()=>S.claims,claimTypes,saveClaimTypes,addClaim,claimAttachments,decideClaims,serviceYears,entitlement,leaveBalance,leaveCalendar,attachments,LEAVE_KINDS,
   records:()=>S.records,requests:()=>S.requests,cfg:()=>S.cfg,office:()=>S.office,PRESENT,
   util:{pad,ymd,addDays,at,hm,dow,prevWork}}})();
