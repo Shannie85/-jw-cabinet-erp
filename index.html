@@ -149,7 +149,7 @@ body{margin:0;background:#dfe6f0;font-family:-apple-system,"PingFang SC","Micros
         <button class="qa" onclick="go('ot')"><i>⏰</i>加班</button>
         <button class="qa" onclick="openClaim('sum')"><i>🧾</i>报销<em id="qaClN" style="display:none"></em></button>
         <button class="qa" onclick="openSoon('payslip')"><i>💵</i>工资单</button>
-        <button class="qa" onclick="openSoon('memo')"><i>📣</i>HR 通告</button>
+        <button class="qa" onclick="openMemo()"><i>📣</i>HR 通告<em id="qaMemoN" style="display:none"></em></button>
       </div>
       <div class="gtitle">管理与设置</div>
       <div class="grid">
@@ -175,6 +175,7 @@ body{margin:0;background:#dfe6f0;font-family:-apple-system,"PingFang SC","Micros
     <div class="tabs" id="clTabs"></div>
     <div id="clBody"></div>
   </section>
+  <section class="page" id="memo"><button class="back" onclick="go('home')">‹ 首页</button><h2>HR 通告</h2><div id="memoBody"></div></section>
   <section class="page" id="att"><button class="back" onclick="go('home')">‹ 首页</button><h2>考勤数据</h2>
     <div class="ymbar"><button onclick="atMonth(-1)">‹</button><b id="atYM"></b><button onclick="atMonth(1)">›</button></div>
     <div id="atBody"></div></section>
@@ -218,8 +219,8 @@ let me=null;
 let curPage='home';
 
 let tt;function toast(t,s,err){$('tT').textContent=t;$('tS').textContent=s||'';$('tIc').textContent=err?'!':'✓';$('toast').classList.toggle('err',!!err);$('toast').classList.add('show');clearTimeout(tt);tt=setTimeout(()=>$('toast').classList.remove('show'),3800)}
-function go(p){curPage=p;['home','history','schedule','requests','leave','claim','att','ot','soon','settings'].forEach(x=>$(x).style.display=x===p?'block':'none');
-  document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===(p==='leave'?'requests':['att','ot','soon','claim'].includes(p)?'home':p)));render();scrollTo(0,0)}
+function go(p){curPage=p;['home','history','schedule','requests','leave','claim','memo','att','ot','soon','settings'].forEach(x=>$(x).style.display=x===p?'block':'none');
+  document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===(p==='leave'?'requests':['att','ot','soon','claim','memo'].includes(p)?'home':p)));render();scrollTo(0,0)}
 
 /* ---------- 画面 ---------- */
 function render(){
@@ -240,8 +241,8 @@ function render(){
   [$('bellN')].forEach(x=>{x.style.display=mine?'':'none';x.textContent=mine});
   const loc=I18N.lang==='en'?'en-GB':'zh-CN';$('dtWd').textContent=d.toLocaleDateString(loc,{weekday:'long'});$('dtFull').textContent=d.toLocaleDateString(loc,{year:'numeric',month:'long',day:'numeric'});
   $('adminLink').style.display=me.role!=='employee'?'':'none';
-  const ap=DB.requests().filter(q=>DB.canDecide(q,me)).length;$('qaApprN').style.display=ap&&me.role!=='employee'?'':'none';const cp=DB.claims().filter(c=>DB.canDecide(c,me)).length;$('qaClN').style.display=cp&&me.role!=='employee'?'':'none';$('qaClN').textContent=cp;$('qaApprN').textContent=ap;
-  if(curPage==='history')renderHist();if(curPage==='schedule')renderSch();if(curPage==='requests')renderReq();if(curPage==='leave')renderLeave();if(curPage==='claim')renderClaim();if(curPage==='att')renderAtt();if(curPage==='ot')renderOT();if(curPage==='soon')renderSoon();if(curPage==='settings')renderSet();
+  const ap=DB.requests().filter(q=>DB.canDecide(q,me)).length;$('qaApprN').style.display=ap&&me.role!=='employee'?'':'none';const um=DB.unreadMemos(me.id).length;$('qaMemoN').style.display=um?'':'none';$('qaMemoN').textContent=um;const cp=DB.claims().filter(c=>DB.canDecide(c,me)).length;$('qaClN').style.display=cp&&me.role!=='employee'?'':'none';$('qaClN').textContent=cp;$('qaApprN').textContent=ap;
+  if(curPage==='history')renderHist();if(curPage==='schedule')renderSch();if(curPage==='requests')renderReq();if(curPage==='leave')renderLeave();if(curPage==='claim')renderClaim();if(curPage==='memo')renderMemo();if(curPage==='att')renderAtt();if(curPage==='ot')renderOT();if(curPage==='soon')renderSoon();if(curPage==='settings')renderSet();
 }
 setInterval(async()=>{if(me&&!$('cam').classList.contains('show')&&!$('sheet').classList.contains('show')){try{await DB.reload()}catch(e){}render()}},30000);
 
@@ -460,6 +461,19 @@ async function clRun(ids,ok,c){if(submitting)return;submitting=true;$('sheet').c
   try{const n=await DB.decideClaims(ids,ok,c);CL.pick={};CL.drawn='';toast(ok?'已批准':'已拒绝',n+' 张');render()}catch(e){toast('没成功',e.message,true)}finally{submitting=false}}
 function clHist(){return myClaims().map(c=>`<div class="card"><div class="hd"><span>${esc(c.group)} › ${esc(c.name)}</span><span class="chip c-${c.status}">${DB.stepName[c.status]}</span></div><b>RM ${fmtM(c.amount)}</b><span class="sub">收据号码：${esc(c.receiptNo)} · ${c.date}</span>${c.remarks?`<span class="sub">备注：${esc(c.remarks)}</span>`:''}${c.attachCount?`<button class="lnk" onclick="viewClAttach('${c.id}')">📎 附件 (${c.attachCount})</button>`:''}${c.history.map(h=>`<span class="sub">${h.act==='ok'?'✅':'❌'} ${esc((DB.emp(h.by)||{}).name||'')} ${h.act==='ok'?'批准':'拒绝'}${h.comment?'：'+esc(h.comment):''}</span>`).join('')}</div>`).join('')||'<p class="sub">还没有报销记录</p>'}
 async function viewClAttach(id){try{const a=await DB.claimAttachments(id);$('sheetBody').innerHTML=`<h3>附件</h3>${a.map(x=>`<p style="text-align:center"><img src="${x}" style="max-width:100%;border-radius:12px"></p>`).join('')||'<p class="sub">没有附件</p>'}<p><button class="btn b w" onclick="$('sheet').classList.remove('show')">关闭</button></p>`;$('sheet').classList.add('show')}catch(e){toast('打不开',e.message,true)}}
+
+/* ---------- HR 通告 ---------- */
+const MM={open:null,att:[]};
+function openMemo(){MM.open=null;go('memo')}
+async function openMemoItem(id){MM.open=id;MM.att=[];renderMemo();DB.markMemoRead(id).then(()=>render());
+  const m=DB.memos().find(x=>x.id===id);if(m&&m.attachCount){try{MM.att=await DB.memoAttachments(id)}catch(e){}if(MM.open===id)renderMemo()}}
+function memoBack(){MM.open=null;renderMemo()}
+function renderMemo(){
+  const L=DB.memos(),box=$('memoBody');
+  if(MM.open){const m=L.find(x=>x.id===MM.open);if(!m){MM.open=null}else{
+    box.innerHTML=`<button class="back" onclick="memoBack()">‹ 全部通告</button><div class="card"><div class="hd"><span>${m.pinned?'📌 ':''}${esc(m.title)}</span></div><span class="sub">${m.created.slice(0,10)} · ${m.dept?esc(m.dept):'全公司'}</span><div style="white-space:pre-wrap;margin-top:10px;line-height:1.6">${esc(m.body)}</div>${m.attachCount&&!MM.att.length?'<span class="sub" style="margin-top:8px">附件加载中…</span>':''}${MM.att.map((x,i)=>/^data:application\/pdf/.test(x)?`<button class="lnk" style="display:block" onclick="openPdf(${i})">📄 打开 PDF 附件 ${i+1}</button>`:`<p style="text-align:center"><img src="${x}" style="max-width:100%;border-radius:12px"></p>`).join('')}</div>`;return}}
+  box.innerHTML=L.map(m=>{const rd=DB.memoIsRead(m.id,me.id);return `<div class="card" onclick="openMemoItem('${m.id}')" style="cursor:pointer"><div class="hd"><span>${rd?'':'<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--blue);margin-right:6px"></span>'}${m.pinned?'📌 ':''}${esc(m.title)}</span><span class="sub" style="display:inline">${m.created.slice(5,10)}</span></div><span class="sub">${m.dept?esc(m.dept):'全公司'}${m.attachCount?' · 📎 '+m.attachCount:''}</span><span style="display:block;margin-top:4px;color:#3a4357;font-size:14px">${esc(m.body.slice(0,70))}${m.body.length>70?'…':''}</span></div>`}).join('')||'<p class="sub">还没有通告</p>'}
+async function openPdf(i){try{const b=await (await fetch(MM.att[i])).blob();window.open(URL.createObjectURL(b),'_blank')}catch(e){toast('打不开',e.message,true)}}
 
 /* ---------- 考勤数据 / 加班 / 即将推出 ---------- */
 const AT={ym:ymd(new Date()).slice(0,7)},OTM={ym:ymd(new Date()).slice(0,7)};

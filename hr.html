@@ -134,9 +134,9 @@ function line(pts,fmt){const W=520,H=160,pad=26,n=pts.length;if(n<2)return '<p c
    `<text x="0" y="14">${fmt(hi)}</text><text x="0" y="${H-4}">${fmt(lo)}</text></svg>`}
 
 /* ---------- 导航 ---------- */
-const NAV=[['summary','📊','考勤总结'],['monitor','📡','实时监控'],['data','🗂️','考勤数据'],['schedule','📆','排班表'],['ot','⏰','加班管理'],['approve','✅','审批流程'],['leave','🏖️','请假日历'],['claims','🧾','报销管理'],['assist','🤝','主管协助打卡'],['report','🧾','报表'],['analytics','📈','人力分析'],['staff','👥','员工管理'],['settings','⚙️','设置']];
+const NAV=[['summary','📊','考勤总结'],['monitor','📡','实时监控'],['data','🗂️','考勤数据'],['schedule','📆','排班表'],['ot','⏰','加班管理'],['approve','✅','审批流程'],['leave','🏖️','请假日历'],['claims','🧾','报销管理'],['memos','📣','通告管理'],['assist','🤝','主管协助打卡'],['report','🧾','报表'],['analytics','📈','人力分析'],['staff','👥','员工管理'],['settings','⚙️','设置']];
 function pendingCount(){return DB.requests().filter(q=>DB.canDecide(q,me)).length}
-function drawNav(){$('side').innerHTML='<div class="logo">JW Attendance Record<small style="display:block;font-weight:400;font-size:12px;color:var(--mute);margin-top:2px">HR 考勤后台</small></div>'+NAV.filter(n=>n[0]!=='staff'||isHR()).map(([k,i,t])=>`<button class="${ST.page===k?'on':''}" onclick="go('${k}')">${i} ${t}${k==='approve'&&pendingCount()?`<span class="n">${pendingCount()}</span>`:''}${k==='claims'&&claimPending()?`<span class="n">${claimPending()}</span>`:''}</button>`).join('')}
+function drawNav(){$('side').innerHTML='<div class="logo">JW Attendance Record<small style="display:block;font-weight:400;font-size:12px;color:var(--mute);margin-top:2px">HR 考勤后台</small></div>'+NAV.filter(n=>!['staff','memos'].includes(n[0])||isHR()).map(([k,i,t])=>`<button class="${ST.page===k?'on':''}" onclick="go('${k}')">${i} ${t}${k==='approve'&&pendingCount()?`<span class="n">${pendingCount()}</span>`:''}${k==='claims'&&claimPending()?`<span class="n">${claimPending()}</span>`:''}</button>`).join('')}
 function drawMe(){$('langBtn').textContent='🌐 '+I18N.label();$('meName').textContent=me.name+'（'+roleName[me.role]+'）'}
 let timer;
 function go(p){ST.page=p;try{history.replaceState(null,'','#'+p)}catch(e){}render();scrollTo(0,0)}
@@ -263,6 +263,33 @@ P.approve=()=>{
   <p class="hint">审批规则：加班 → 主管批准即可；请假、补卡 → 主管批准后，再交 HR 终审。主管自己的申请直接交 HR。补卡批准后，系统会自动补上那条打卡记录。</p>
   ${ST.atab==='mine'&&mine.length?`<div class="bar"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" ${mine.every(q=>ST.pick[q.id])?'checked':''} onchange="pickAll(this.checked)"> 全选</label><button class="btn ok s" onclick="bulkDecide(true)">批量批准 (${mine.filter(q=>ST.pick[q.id]).length})</button><button class="btn r s" onclick="bulkDecide(false)">批量拒绝</button></div>`:''}
   <div class="card">${show.map(apvCard).join('')||'<p class="hint">没有需要处理的申请 🎉</p>'}</div>`};
+
+/* ===== 通告管理（只有 HR） ===== */
+ST.mfiles=[];
+function memoFilesDraw(){const e=$('mfList');if(e)e.innerHTML=ST.mfiles.map((f,i)=>`<span class="tag">${/^data:application\/pdf/.test(f)?'📄 PDF':'🖼️ 图片'} ${i+1} <a href="#" onclick="ST.mfiles.splice(${i},1);memoFilesDraw();return false">×</a></span>`).join(' ')}
+async function memoAddFiles(inp){try{for(const f of [...inp.files]){if(ST.mfiles.length>=3)break;
+    if(f.type==='application/pdf'){ST.mfiles.push(await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(new Error('文件打不开'));r.readAsDataURL(f)}))}
+    else ST.mfiles.push(await DB.compressImage(f))}
+  if(ST.mfiles.reduce((a,x)=>a+x.length,0)>650000){ST.mfiles.pop();notify('附件太大，请少选几个，或选小一点的文件')}}catch(e){notify(e.message)}inp.value='';memoFilesDraw()}
+async function memoPost(){const t=$('mmTitle').value.trim();if(!t)return notify('请填写标题');
+  try{await DB.addMemo({title:t,body:$('mmBody').value.trim(),dept:$('mmDept').value,pinned:$('mmPin').checked,attachments:ST.mfiles});ST.mfiles=[];render();notify('已发布')}catch(e){notify(e.message)}}
+function memoUnread(id){const m=DB.memos().find(x=>x.id===id),un=DB.memoAudience(m).filter(e=>!DB.memoIsRead(id,e.id));
+  openModal(`<h3>还没读的人（${un.length}）</h3>${un.map(e=>`<div style="padding:5px 0">${av(e)}${esc(e.name)} <span class="hint">${esc(e.dept)}</span></div>`).join('')||'<p class="hint">所有人都读过了 👍</p>'}<p style="text-align:right"><button class="btn g" onclick="closeModal()">关闭</button></p>`)}
+function memoDel(id){ask('删除这条通告','确定要删除吗？员工就看不到它了。',async()=>{try{await DB.deleteMemo(id);render();notify('已删除')}catch(e){notify(e.message)}},false)}
+async function showMemoAtt(id){try{const a=await DB.memoAttachments(id);window._mpdf=a;openModal(`<h3>附件</h3>${a.map((x,i)=>/^data:application\/pdf/.test(x)?`<p><button class="btn g" onclick="openMemoPdf(${i})">📄 打开 PDF ${i+1}</button></p>`:`<p style="text-align:center"><img src="${x}" style="max-width:100%;border-radius:12px"></p>`).join('')||'<p class="hint">没有附件</p>'}<p style="text-align:right"><button class="btn g" onclick="closeModal()">关闭</button></p>`)}catch(e){notify(e.message)}}
+async function openMemoPdf(i){try{const b=await (await fetch(window._mpdf[i])).blob();window.open(URL.createObjectURL(b),'_blank')}catch(e){notify(e.message)}}
+P.memos=()=>{if(!isHR())return '<div class="card deny">只有 HR 可以发布通告</div>';
+  return `<div class="two" style="grid-template-columns:minmax(300px,420px) minmax(0,1fr)"><div class="card"><h3>发布新通告</h3><div class="f">
+  <label>标题 *<input id="mmTitle" maxlength="120"></label>
+  <label>内容<textarea id="mmBody" rows="7" style="width:100%"></textarea></label>
+  <label>发给谁<select id="mmDept"><option value="">全公司</option>${depts().map(d=>`<option value="${esc(d)}">${esc(d)}</option>`).join('')}</select></label>
+  <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="mmPin" style="width:auto"> 置顶（显示在最前面）</label>
+  <div><div class="hint">附件（可不填，图片或 PDF，最多 3 个）</div><input type="file" accept="image/*,application/pdf" multiple onchange="memoAddFiles(this)"><div id="mfList" style="margin-top:6px">${''}</div></div>
+  <button class="btn" onclick="memoPost()">发布</button></div></div>
+  <div><h3 style="margin:0 0 10px">已发布的通告</h3>${DB.memos().map(m=>{const au=DB.memoAudience(m),rd=au.filter(e=>DB.memoIsRead(m.id,e.id)).length;
+    return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${m.pinned?'📌 ':''}${esc(m.title)}</b><span class="hint">${m.created.slice(0,10)} · ${m.dept?esc(m.dept):'全公司'}</span></div>
+    <div style="white-space:pre-wrap;margin:8px 0;color:#3a4357">${esc(m.body.slice(0,200))}${m.body.length>200?'…':''}</div>
+    <div class="bar" style="margin:0"><span class="chip c-${rd===au.length?'ok':'pm'}">已读 ${rd} / ${au.length}</span><button class="btn s g" onclick="memoUnread('${m.id}')">看谁没读</button>${m.attachCount?`<button class="btn s g" onclick="showMemoAtt('${m.id}')">📎 附件 (${m.attachCount})</button>`:''}<button class="btn s r" onclick="memoDel('${m.id}')">删除</button></div></div>`}).join('')||'<div class="card"><p class="hint">还没有发布过通告</p></div>'}</div></div>`};
 
 /* ===== 请假日历 ===== */
 const monthGrid=ym=>{const f=ym+'-01',s=addDays(f,-dow(f));return Array.from({length:42},(_,i)=>addDays(s,i))};
