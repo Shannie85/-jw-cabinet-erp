@@ -18,7 +18,7 @@ const PRESENT=['正常','迟到','早退','迟到早退','漏打卡','上班中'
 const stepName={pm:'待主管审批',hr:'待HR审批',ok:'已批准',no:'已拒绝'};
 let S={employees:[],shifts:[],schedule:{},records:[],requests:[],audit:[],office:null,cfg:{grace:5,otMin:30,otMult:1.5}};
 let idx={},meId=null;
-const must=({data,error})=>{if(error){const m=error.message||String(error);throw new Error(/duplicate key/.test(m)&&/email/.test(m)?'这个邮箱已经注册过了':m)}return data};
+const must=({data,error})=>{if(error){const m=error.message||String(error);throw new Error(/duplicate key/.test(m)&&/email/.test(m)?'这个邮箱已经注册过了':/duplicate key/.test(m)&&/emp_no/.test(m)?'这个工号已经有人用了':m)}return data};
 const normT=t=>new Date(t).toISOString();
 
 function reindex(){idx={};S.records.forEach(r=>{const k=r.empId+'|'+ymd(new Date(r.t));(idx[k]=idx[k]||[]).push(r)});Object.values(idx).forEach(a=>a.sort((x,y)=>x.t<y.t?-1:1))}
@@ -34,16 +34,16 @@ async function reload(){
     fetchAll(()=>sb.from('schedule_overrides').select('*').order('work_date')),
     sb.from('settings').select('*').then(must),
     fetchAll(()=>sb.from('punches').select('id,emp_id,type,t,method,dist,face,has_photo,source,by_id,note,lat,lng').gte('t',since).order('t')),
-    fetchAll(()=>sb.from('requests').select('*').order('created_at',{ascending:false})),
+    fetchAll(()=>sb.from('requests').select('id,type,emp_id,date,to_date,days,kind,hours,ptype,time,reason,status,history,created_at,attach_count').order('created_at',{ascending:false})),
     sb.from('audit').select('*').order('t',{ascending:false}).limit(300).then(r=>r.error?[]:r.data)]);
   const rate={};co.forEach(c=>rate[c.emp_id]=+c.rate);
-  S.employees=pr.map(p=>({id:p.id,name:p.name,dept:p.dept,role:p.role,managerId:p.manager_id,shiftId:p.shift_id,rate:rate[p.id]||0,email:p.email,active:p.active,avatar:p.avatar||null,clockMode:p.clock_mode||'office'}));
+  S.employees=pr.map(p=>({id:p.id,name:p.name,dept:p.dept,role:p.role,managerId:p.manager_id,shiftId:p.shift_id,rate:rate[p.id]||0,email:p.email,active:p.active,avatar:p.avatar||null,clockMode:p.clock_mode||'office',empNo:p.emp_no||''}));
   S.shifts=sh.map(s=>({id:s.id,name:s.name,start:s.start_time,end:s.end_time,color:s.color}));
   S.schedule={};so.forEach(o=>{(S.schedule[o.emp_id]=S.schedule[o.emp_id]||{})[o.work_date]=o.code});
   const st={};se.forEach(x=>st[x.key]=x.value);
-  S.office=st.office||null;S.cfg=Object.assign({grace:5,otMin:30,otMult:1.5,satFrom:''},st.cfg||{});
+  S.office=st.office||null;S.cfg=Object.assign({grace:5,otMin:30,otMult:1.5,satFrom:'',annualDays:14,medDays:14},st.cfg||{});
   S.records=pu.map(r=>({id:r.id,empId:r.emp_id,type:r.type,t:normT(r.t),method:r.method,dist:r.dist,face:r.face,hasPhoto:r.has_photo,lat:r.lat==null?null:+r.lat,lng:r.lng==null?null:+r.lng,source:r.source,byId:r.by_id,note:r.note}));
-  S.requests=rq.map(q=>({id:q.id,type:q.type,empId:q.emp_id,date:q.date,to:q.to_date||q.date,days:q.days,kind:q.kind,hours:q.hours==null?null:+q.hours,ptype:q.ptype,time:q.time,reason:q.reason,status:q.status,history:q.history||[],created:q.created_at}));
+  S.requests=rq.map(q=>({id:q.id,type:q.type,empId:q.emp_id,date:q.date,to:q.to_date||q.date,days:q.days,kind:q.kind,hours:q.hours==null?null:+q.hours,ptype:q.ptype,time:q.time,reason:q.reason,status:q.status,history:q.history||[],created:q.created_at,attachCount:q.attach_count||0}));
   S.audit=au.map(a=>({id:a.id,t:a.t,byId:a.by_id,action:a.action,detail:a.detail}));
   reindex();
 }
@@ -114,7 +114,7 @@ async function editRecord(rid,patch,byId,reason){const r=S.records.find(x=>x.id=
 async function deleteRecord(rid,byId,reason){must(await sb.rpc('delete_punch',{p_id:rid,p_reason:reason}));await reload()}
 async function addRequest(o){
   const row={type:o.type,emp_id:o.empId,date:o.date,reason:o.reason};
-  if(o.type==='leave'){row.to_date=o.to;row.days=o.days;row.kind=o.kind}
+  if(o.type==='leave'){row.to_date=o.to;row.days=o.days;row.kind=o.kind;if(o.attachments&&o.attachments.length)row.attachments=o.attachments}
   if(o.type==='overtime')row.hours=o.hours;
   if(o.type==='fix'){row.ptype=o.ptype;row.time=o.time}
   const d=must(await sb.from('requests').insert(row).select('status').single());await reload();return {status:d.status}}
@@ -133,8 +133,29 @@ async function setOffice(o){must(await sb.from('settings').upsert({key:'office',
 async function saveCfg(c){const v=Object.assign({},S.cfg,c);must(await sb.from('settings').upsert({key:'cfg',value:v}));S.cfg=v}
 async function createUser(o){const uid=must(await sb.rpc('hr_create_user',{p_email:o.email,p_password:o.password,p_name:o.name,p_dept:o.dept,p_role:o.role,p_manager:o.managerId||null,p_shift:o.shiftId||'A',p_rate:o.rate||0}));await reload();return uid}
 async function updateUser(id,o){
-  must(await sb.from('profiles').update({name:o.name,dept:o.dept,role:o.role,manager_id:o.managerId||null,shift_id:o.shiftId,active:o.active,clock_mode:o.clockMode}).eq('id',id));
+  must(await sb.from('profiles').update({name:o.name,dept:o.dept,role:o.role,manager_id:o.managerId||null,shift_id:o.shiftId,active:o.active,clock_mode:o.clockMode,emp_no:(o.empNo||'').trim()||null}).eq('id',id));
   must(await sb.from('compensation').upsert({emp_id:id,rate:o.rate||0}));await reload()}
+/* ---------- 请假：余额、日历、附件 ---------- */
+const LEAVE_KINDS=['年假','紧急年假','病假','事假','无薪假'];
+const POOL={annual:['年假','紧急年假'],medical:['病假']};
+function leaveBalance(id,year){
+  const y=String(year||new Date().getFullYear());
+  const rs=S.requests.filter(q=>q.type==='leave'&&q.empId===id&&String(q.date).slice(0,4)===y&&q.status!=='no');
+  const sum=(kinds,st)=>rs.filter(q=>kinds.includes(q.kind)&&st.includes(q.status)).reduce((a,q)=>a+(q.days||0),0);
+  const mk=(kinds,total)=>{const used=sum(kinds,['ok']),pending=sum(kinds,['pm','hr']);return {total,used,pending,left:total-used-pending}};
+  const other={};rs.filter(q=>![...POOL.annual,...POOL.medical].includes(q.kind)&&q.status==='ok').forEach(q=>other[q.kind]=(other[q.kind]||0)+(q.days||0));
+  return {annual:mk(POOL.annual,+S.cfg.annualDays||0),medical:mk(POOL.medical,+S.cfg.medDays||0),other}}
+async function leaveCalendar(from,to){const d=must(await sb.rpc('leave_calendar',{p_from:from,p_to:to}));
+  return d.map(r=>({empId:r.emp_id,name:r.name,dept:r.dept,empNo:r.emp_no||'',kind:r.kind,date:r.date,to:r.to_date,days:r.days,status:r.status}))}
+async function attachments(rid){const d=must(await sb.from('requests').select('attachments').eq('id',rid).single());return d.attachments||[]}
+/* 附件照片：按比例缩小到长边 1000 像素，变成较小的图片再上传 */
+function compressImage(file,maxSide,q){maxSide=maxSide||1000;q=q||.7;return new Promise((ok,no)=>{const img=new Image(),url=URL.createObjectURL(file);
+  img.onload=()=>{const s=Math.min(1,maxSide/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);ok(c.toDataURL('image/jpeg',q))};
+  img.onerror=()=>no(new Error('图片打不开'));img.src=url})}
+/* 批量审批：一张张处理，最后只刷新一次；返回成功处理了几张 */
+async function decideMany(ids,ok,comment){let n=0,err=null;for(const id of ids){const r=await sb.rpc('decide_request',{p_id:id,p_ok:ok,p_comment:comment||''});if(r.error){err=r.error.message}else n++}
+  await reload();if(err&&!n)throw new Error(err);return n}
 async function setAvatar(id,dataUrl){must(await sb.rpc('set_avatar',{p_user:id,p_avatar:dataUrl}));await reload()}
 /* 把选好的照片裁成正方形、缩到 160 像素，变成很小的图片再保存 */
 function resizeImage(file,size){size=size||160;return new Promise((ok,no)=>{const img=new Image(),url=URL.createObjectURL(file);
@@ -192,6 +213,6 @@ async function logout(){await sb.auth.signOut();location.reload()}
 
 return {boot,logout,reload,me,emp,isOffDay,employees:()=>S.employees.filter(e=>e.active),allEmployees:()=>S.employees,shifts:()=>S.shifts,S:()=>S,
   shiftOf,shiftCode,summary,stats,nextType,punch,photo,addRecord,editRecord,deleteRecord,addRequest,decide,canDecide,stepName,
-  setShift,setShifts,saveShift,addShift,setOffice,saveCfg,createUser,updateUser,setPassword,changeMyPassword,setClockMode,freePunch,setAvatar,resizeImage,
+  setShift,setShifts,saveShift,addShift,setOffice,saveCfg,createUser,updateUser,setPassword,changeMyPassword,setClockMode,freePunch,setAvatar,resizeImage,compressImage,decideMany,leaveBalance,leaveCalendar,attachments,LEAVE_KINDS,
   records:()=>S.records,requests:()=>S.requests,cfg:()=>S.cfg,office:()=>S.office,PRESENT,
   util:{pad,ymd,addDays,at,hm,dow,prevWork}}})();

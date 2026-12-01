@@ -8,6 +8,9 @@ const CJK=/[㐀-鿿＀-￯　-〿]/;
 
 /* 1) 整段文字完全相同时用这张表 */
 const EXACT={
+'天数':'Days',
+'工号':'Employee No.','请假日历':'Leave calendar','假期余额表':'Leave balance report','批量批准':'Bulk approve','批量拒绝':'Bulk reject','年假总数':'Annual total','年假已用':'Annual used','年假待批':'Annual pending','年假剩余':'Annual left','病假总数':'Sick total','病假已用':'Sick used','病假待批':'Sick pending','病假剩余':'Sick left','其他已休天数':'Other days taken','这一天没有人请假':'No one on leave this day','类型':'Type',
+'概览':'Overview','审批':'Approve','历史':'History','请假中心':'Leave','假期余额':'Leave balance','请假日历':'Leave calendar','紧急年假':'Urgent annual leave','无薪假':'Unpaid leave','申请中':'Applied','全选':'Select all','显示全部员工':'Show all employees','其他已休假期':'Other leave taken','当天没有人请假':'No one on leave that day','清除全部':'Clear all','提交申请':'Submit request','确定拒绝':'Confirm reject',
 '缺席申请':'Absence request','申请缺席':'Absence','缺席类型':'Absence type','紧急缺席':'Emergency absence','无薪缺席':'Unpaid absence','其他缺席':'Other absence',
 '纬度':'Latitude','经度':'Longitude','地图链接':'Map link',
 '打卡位置':'Clock-in location','外勤':'Field','外勤：可在任何地方打卡':'Field staff: clock in from anywhere','外勤打卡':'Field clock-in',
@@ -33,6 +36,10 @@ const EXACT={
 
 /* 2) 句子/词组：在一段文字里按"长的先换"替换 */
 const PH=[
+['假期余额表','Leave balance report'],
+['工号（员工编号，可不填）','Employee No. (optional)'],['年假天数（每年）','Annual leave days (per year)'],['病假天数（每年）','Sick leave days (per year)'],['橙色数字 = 当天请假（含申请中）的人数。点一天看名单。','Orange number = people on leave that day (including pending). Click a day to see the list.'],['没有人请假','No one on leave'],['请先勾选要处理的申请','Please tick the requests first'],['批量批准','Bulk approve'],['批量拒绝','Bulk reject'],
+['紧急缺席','Emergency absence'],['无薪缺席','Unpaid absence'],['其他缺席','Other absence'],['紧急年假','Urgent annual leave'],['无薪假','Unpaid leave'],
+['天剩余','days left'],['全年','Total'],['已用','used'],['待批准','pending'],['附件太大','Attachment too large'],['请少选几张，或选小一点的照片','Please choose fewer or smaller photos'],['附件（可不填，例如医生证明）','Attachment (optional, e.g. medical certificate)'],['附件','Attachment'],['批准','Approve'],['拒绝','Reject'],['例如：发烧，需要休息','e.g. Fever, need rest'],['读取失败','Could not load'],['请先勾选','Please select first'],['在要处理的申请前面打勾','Tick the requests you want to process'],['还没有请假记录','No leave records yet'],['没有附件','No attachment'],['没有需要审批的申请 🎉','Nothing to approve 🎉'],['这个工号已经有人用了','This employee number is already in use'],['图片打不开','Cannot open this image'],
 ['不限位置','any location'],
 ['上班请在公司打卡，下班可在任何地方','Clock in at the company; clock out from anywhere'],['上班要在公司范围内打卡，下班可以在任何地方打卡（系统会记录你打卡时的位置）。','Clock in within the company area; you can clock out from anywhere. Your location is recorded.'],['只能在公司范围内打卡','Company area only'],['上班要在公司，下班可以在任何地方','Clock in at the company, clock out anywhere'],['上班、下班都可以在任何地方','Clock in and out from anywhere'],['只能在公司','Company only'],['上班在公司，下班不限','In: company, Out: anywhere'],['上下班都不限','In and out: anywhere'],
 ['星期六从哪一天开始算工作日（留空 = 星期六休息）','Saturday counts as a working day from (leave empty = Saturday is a rest day)'],
@@ -84,6 +91,8 @@ const PH=[
 ];
 /* 3) 带数字/名字的句子：正则 */
 const RX=[
+[/共 (\d+) 人请假/g,'$1 on leave'],[/(已批准|已拒绝) (\d+) 张/g,(m,a,n)=>(a==='已批准'?'Approved ':'Rejected ')+n],
+[/(\d{4}) 年 (\d+) 月/g,(m,y,mo)=>['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+mo-1]+' '+y],[/(\d{4}) 年度/g,'$1 leave year'],[/当天 (\d+) 位员工请假/g,'$1 on leave that day'],[/本次 (\d+(?:\.\d+)?) 天/g,'This request: $1 d'],[/，?(年假|病假)还剩 (\S+?) 天/g,(m,k,n)=>', '+(k==='病假'?'sick':'annual')+' leave left: '+n+' d'],[/。⚠️ 假期余额不足/g,'. ⚠️ Not enough balance'],[/(\d+) 张/g,'$1 request(s)'],[/(\d+(?:\.\d+)?) 天/g,'$1 d'],
 [/你离(.+?)还有约(\d+)米，需要在(\d+)米内才能打卡/g,'You are about $2 m from $1. You must be within $3 m to clock in'],
 [/(.+?) ?上班打卡成功$/,'$1 clocked in'],[/(.+?) ?下班打卡成功$/,'$1 clocked out'],
 [/(.+?)，(\d+)米内可打卡（由HR设定）/,'$1, clock in within $2 m (set by HR)'],[/(.+?)，(\d+)米内可打卡/,'$1, clock in within $2 m'],
@@ -91,7 +100,7 @@ const RX=[
 [/迟到(\d+)分钟/g,'Late $1 min'],[/早退(\d+)分钟/g,'Left early $1 min'],[/加班(\d+(?:\.\d+)?)小时/g,'Overtime $1 h'],
 [/（迟到(\d+)分）/g,' (late $1 min)'],[/迟(\d+)/g,'L$1'],[/早(\d+)/g,'E$1'],
 [/(\d+)小时(\d+)分/g,'$1h $2m'],[/(\d+(?:\.\d+)?)\s*小时/g,'$1 h'],[/(\d+)\s*分钟/g,'$1 min'],[/(\d+)\s*分(?![钟])/g,'$1 min'],
-[/(\d+)米/g,'$1 m'],[/（(\d+)天）/g,' ($1 days)'],[/(\d+)天/g,'$1 d'],[/共 (\d+) 条/g,'$1 records'],[/共 (\d+) 人/g,'$1 people'],
+[/(\d+)米/g,'$1 m'],[/（(\d+(?:\.\d+)?)天）/g,' ($1 d)'],[/(\d+)天/g,'$1 d'],[/共 (\d+) 条/g,'$1 records'],[/共 (\d+) 人/g,'$1 people'],
 [/(.+) 已过上班时间，还没打卡/,'$1 is past start time and has not clocked in'],
 [/(.+) 迟到 (\d+) 分钟/,'$1 late by $2 min'],
 [/(.+) 打卡位置离办公室 (\d+) 米（偏远）/,'$1 clocked $2 m from the office (far)'],
@@ -116,7 +125,7 @@ function tr(s){
   if(cache.has(s))return cache.get(s);
   const lead=s.match(/^\s*/)[0],trail=s.match(/\s*$/)[0],core=s.trim();
   let out;
-  const pm=core.match(/^([^\u3400-\u9fff\uff00-\uffef\s]{1,5}) (.+)$/);
+  const pm=core.match(/^([^\u3400-\u9fff\uff00-\uffef\s0-9A-Za-z]{1,5}) (.+)$/);
   if(EXACT[core]!==undefined)out=EXACT[core];
   else if(pm&&EXACT[pm[2]]!==undefined)out=pm[1]+' '+EXACT[pm[2]];
   else{

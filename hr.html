@@ -68,6 +68,8 @@ svg text{font-size:11px;fill:#51607a}
 .hint{color:var(--mute);font-size:12.5px}
 .deny{padding:60px 20px;text-align:center;color:var(--mute)}
 @media print{.side,.top .who,.bar,.tabs,.btn{display:none!important}.main{margin:0}}
+.cg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}.cg .wd{text-align:center;color:var(--mute);font-size:12px}
+.dcell{position:relative;border:1px solid var(--line);background:#fff;border-radius:10px;height:54px;font:inherit;cursor:pointer;color:var(--ink)}.dcell.dim{color:#b7bfcd;background:#fafbfd}.dcell.sel{background:var(--blue);color:#fff;border-color:var(--blue)}.dcell i{position:absolute;right:5px;bottom:4px;font-style:normal;font-size:11px;background:var(--orange);color:#fff;border-radius:9px;padding:0 6px}
 </style>
 </head>
 <body>
@@ -132,7 +134,7 @@ function line(pts,fmt){const W=520,H=160,pad=26,n=pts.length;if(n<2)return '<p c
    `<text x="0" y="14">${fmt(hi)}</text><text x="0" y="${H-4}">${fmt(lo)}</text></svg>`}
 
 /* ---------- 导航 ---------- */
-const NAV=[['summary','📊','考勤总结'],['monitor','📡','实时监控'],['data','🗂️','考勤数据'],['schedule','📆','排班表'],['ot','⏰','加班管理'],['approve','✅','审批流程'],['assist','🤝','主管协助打卡'],['report','🧾','报表'],['analytics','📈','人力分析'],['staff','👥','员工管理'],['settings','⚙️','设置']];
+const NAV=[['summary','📊','考勤总结'],['monitor','📡','实时监控'],['data','🗂️','考勤数据'],['schedule','📆','排班表'],['ot','⏰','加班管理'],['approve','✅','审批流程'],['leave','🏖️','请假日历'],['assist','🤝','主管协助打卡'],['report','🧾','报表'],['analytics','📈','人力分析'],['staff','👥','员工管理'],['settings','⚙️','设置']];
 function pendingCount(){return DB.requests().filter(q=>DB.canDecide(q,me)).length}
 function drawNav(){$('side').innerHTML='<div class="logo">JW Attendance Record<small style="display:block;font-weight:400;font-size:12px;color:var(--mute);margin-top:2px">HR 考勤后台</small></div>'+NAV.filter(n=>n[0]!=='staff'||isHR()).map(([k,i,t])=>`<button class="${ST.page===k?'on':''}" onclick="go('${k}')">${i} ${t}${k==='approve'&&pendingCount()?`<span class="n">${pendingCount()}</span>`:''}</button>`).join('')}
 function drawMe(){$('langBtn').textContent='🌐 '+I18N.label();$('meName').textContent=me.name+'（'+roleName[me.role]+'）'}
@@ -244,16 +246,36 @@ function prog(q){const steps=q.type==='overtime'?['pm']:['pm','hr'],e=DB.emp(q.e
   const cur=q.status==='pm'?1:q.status==='hr'?(steps.length>1?2:1):order.length-1;
   return `<div class="prog">${order.map((o,i)=>`<i class="${q.status==='no'&&i===(q.history.length?q.history.length:1)?'x':q.status==='ok'||i<cur?'d':i===cur?'cur':''}">${o}</i>`).join('→')} ${q.status==='no'?'<i class="x">已拒绝</i>':''}</div>`}
 function apvCard(q){const e=DB.emp(q.empId),can=DB.canDecide(q,me);
-  return `<div class="apv"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><div><b>${typeLabel(q)}</b> · ${av(e)}${esc(e.name)} <span class="tag">${e.dept}</span><br><span>${esc(detail(q))}</span><br><span class="hint">原因：${esc(q.reason)} · 提交于 ${new Date(q.created).toLocaleDateString()}</span></div><div style="text-align:right">${chip(q.status)} <span class="hint">${DB.stepName[q.status]}</span></div></div>
+  return `<div class="apv"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><div>${can&&ST.atab==='mine'?`<input type="checkbox" ${ST.pick[q.id]?'checked':''} onchange="ST.pick['${q.id}']=this.checked;render()" style="width:auto;margin-right:6px">`:''}<b>${typeLabel(q)}</b> · ${av(e)}${esc(e.name)}${e.empNo?` <span class="tag">${esc(e.empNo)}</span>`:''} <span class="tag">${e.dept}</span><br><span>${esc(detail(q))}</span><br><span class="hint">原因：${esc(q.reason)} · 提交于 ${new Date(q.created).toLocaleDateString()}</span>${q.attachCount?` <button class="btn s g" onclick="showAttach('${q.id}')">📎 附件 (${q.attachCount})</button>`:''}</div><div style="text-align:right"><span class="chip c-${q.status}">${DB.stepName[q.status]}</span></div></div>
   <div style="margin-top:8px" class="prog">${prog(q)}</div>${q.history.map(h=>`<div class="hint">${h.act==='ok'?'✅':'❌'} ${esc(nm(h.by))} ${h.act==='ok'?'批准':'拒绝'}${h.comment?'：'+esc(h.comment):''}</div>`).join('')}
   ${can?`<div style="margin-top:8px"><button class="btn ok s" onclick="decide('${q.id}',true)">批准</button> <button class="btn r s" onclick="decide('${q.id}',false)">拒绝</button></div>`:''}</div>`}
+ST.pick={};ST.lv={ym:today.slice(0,7),sel:today,key:'',cal:[]};
+async function showAttach(id){try{const a=await DB.attachments(id);openModal(`<h3>附件</h3>${a.map(x=>`<p style="text-align:center"><img src="${x}" style="max-width:100%;border-radius:12px"></p>`).join('')||'<p class="hint">没有附件</p>'}<p style="text-align:right"><button class="btn g" onclick="closeModal()">关闭</button></p>`)}catch(e){notify(e.message)}}
+function pickAll(v){DB.requests().filter(q=>DB.canDecide(q,me)).forEach(q=>ST.pick[q.id]=v);render()}
+function bulkDecide(ok){const ids=DB.requests().filter(q=>DB.canDecide(q,me)&&ST.pick[q.id]).map(q=>q.id);if(!ids.length)return notify('请先勾选要处理的申请');
+  const run=async c=>{try{const n=await DB.decideMany(ids,ok,c);ST.pick={};render();notify((ok?'已批准 ':'已拒绝 ')+n+' 张')}catch(e){notify(e.message)}};
+  if(ok)run('');else ask('拒绝申请','拒绝原因（可不填）',run)}
 async function decide(id,ok){try{if(ok){await DB.decide(id,me.id,true,'');render();notify('已批准')}else ask('拒绝申请','拒绝原因（可不填）',async c=>{try{await DB.decide(id,me.id,false,c);render();notify('已拒绝')}catch(e){notify(e.message)}})}catch(e){notify(e.message)}}
 P.approve=()=>{
   const mine=DB.requests().filter(q=>DB.canDecide(q,me)),all=DB.requests().filter(q=>scope().some(e=>e.id===q.empId));
   const show=ST.atab==='mine'?mine:all;
   return `<div class="tabs"><button class="${ST.atab==='mine'?'on':''}" onclick="ST.atab='mine';render()">待我审批 (${mine.length})</button><button class="${ST.atab==='all'?'on':''}" onclick="ST.atab='all';render()">全部申请</button></div>
   <p class="hint">审批规则：加班 → 主管批准即可；请假、补卡 → 主管批准后，再交 HR 终审。主管自己的申请直接交 HR。补卡批准后，系统会自动补上那条打卡记录。</p>
+  ${ST.atab==='mine'&&mine.length?`<div class="bar"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" ${mine.every(q=>ST.pick[q.id])?'checked':''} onchange="pickAll(this.checked)"> 全选</label><button class="btn ok s" onclick="bulkDecide(true)">批量批准 (${mine.filter(q=>ST.pick[q.id]).length})</button><button class="btn r s" onclick="bulkDecide(false)">批量拒绝</button></div>`:''}
   <div class="card">${show.map(apvCard).join('')||'<p class="hint">没有需要处理的申请 🎉</p>'}</div>`};
+
+/* ===== 请假日历 ===== */
+const monthGrid=ym=>{const f=ym+'-01',s=addDays(f,-dow(f));return Array.from({length:42},(_,i)=>addDays(s,i))};
+function lvMonth(d){const [y,m]=ST.lv.ym.split('-').map(Number),n=new Date(y,m-1+d,1);ST.lv.ym=n.getFullYear()+'-'+pad(n.getMonth()+1);ST.lv.sel=ST.lv.ym+'-01';render()}
+function lvPick(d){ST.lv.sel=d;if(d.slice(0,7)!==ST.lv.ym)ST.lv.ym=d.slice(0,7);render()}
+P.leave=()=>{
+  const L=ST.lv,g=monthGrid(L.ym),key=g[0]+g[41];
+  if(L.key!==key){L.key=key;DB.leaveCalendar(g[0],g[41]).then(r=>{L.cal=r;if(ST.page==='leave')$('page').innerHTML=P.leave()}).catch(e=>notify(e.message))}
+  const list=L.cal.filter(r=>!ST.dept||r.dept===ST.dept),on=d=>list.filter(r=>r.date<=d&&d<=r.to),[y,m]=L.ym.split('-'),day=on(L.sel);
+  return `<div class="bar">${deptSel()}<span class="hint">橙色数字 = 当天请假（含申请中）的人数。点一天看名单。</span></div>
+  <div class="two" style="grid-template-columns:minmax(280px,420px) minmax(0,1fr)"><div class="card"><div class="bar" style="justify-content:space-between"><button class="btn g s" onclick="lvMonth(-1)">‹</button><b>${y} 年 ${+m} 月</b><button class="btn g s" onclick="lvMonth(1)">›</button></div>
+  <div class="cg">${['日','一','二','三','四','五','六'].map(x=>`<div class="wd">${x}</div>`).join('')}${g.map(d=>{const n=on(d).length;return `<button class="dcell ${d.slice(0,7)===L.ym?'':'dim'} ${d===L.sel?'sel':''}" onclick="lvPick('${d}')">${d.slice(8)}${n?`<i>${n}</i>`:''}</button>`}).join('')}</div></div>
+  <div class="card"><h3>${L.sel}（${day.length ? '共 '+day.length+' 人请假' : '没有人请假'}）</h3><table><tr><th>工号</th><th>员工</th><th>部门</th><th>类型</th><th>日期</th><th>天数</th><th>状态</th></tr>${day.map(r=>`<tr><td>${esc(r.empNo||'—')}</td><td>${esc(r.name)}</td><td>${esc(r.dept)}</td><td>${esc(r.kind)}</td><td>${r.date}${r.to!==r.date?' ~ '+r.to:''}</td><td>${r.days}</td><td><span class="chip c-${r.status==='ok'?'ok':'pm'}">${r.status==='ok'?'已批准':'申请中'}</span></td></tr>`).join('')||'<tr><td colspan="7" class="hint">这一天没有人请假</td></tr>'}</table></div></div>`};
 
 /* ===== 主管协助打卡 ===== */
 P.assist=()=>{
@@ -275,9 +297,10 @@ function buildReport(){
   if(t==='monthly')return {name:'月度考勤总表',head:['员工','部门','应出勤','实到','出勤率','迟到次','迟到分钟','早退次','缺勤','请假','漏打卡','总工时h','加班h'],rows:L.map(e=>{const s=DB.stats(e.id,ds);return [e.name,e.dept,s.due,s.present,pct(s.rate),s.late,s.lateMin,s.early,s.absent,s.leave,s.miss,fmtH(s.workMin),fmtH(s.otOk)]})};
   if(t==='late'){const rows=[];L.forEach(e=>ds.forEach(d=>{const s=DB.summary(e.id,d);if(s.late||s.early)rows.push([d,e.name,e.dept,s.sh.name+' '+s.sh.start+'-'+s.sh.end,time(s.inT),time(s.outT),s.late,s.early])}));return {name:'迟到早退明细',head:['日期','员工','部门','班次','上班','下班','迟到分','早退分'],rows}}
   if(t==='ot'){return {name:'加班报表',head:['员工','部门','时薪RM','检测超时h','批准加班h','倍率','加班费RM'],rows:L.map(e=>{const s=DB.stats(e.id,ds),m=DB.cfg().otMult;return [e.name,e.dept,e.rate,fmtH(s.otRaw),fmtH(s.otOk),m,(s.otOk/60*e.rate*m).toFixed(2)]})}}
+  if(t==='balance'){const yr=ST.month.slice(0,4);return {name:'假期余额表',head:['工号','员工','部门','年假总数','年假已用','年假待批','年假剩余','病假总数','病假已用','病假待批','病假剩余','其他已休天数'],rows:L.map(e=>{const b=DB.leaveBalance(e.id,yr),o=Object.values(b.other).reduce((a,x)=>a+x,0);return [e.empNo||'',e.name,e.dept,b.annual.total,b.annual.used,b.annual.pending,b.annual.left,b.medical.total,b.medical.used,b.medical.pending,b.medical.left,o]})}}
   const rows=[];L.forEach(e=>ds.forEach(d=>{const s=DB.summary(e.id,d);if(['缺勤','请假','漏打卡','未到岗'].includes(s.status))rows.push([d,e.name,e.dept,s.status,s.leave?s.leave.kind:'',s.flags.join('/')])}));return {name:'缺勤请假漏卡明细',head:['日期','员工','部门','状态','假别','备注'],rows}}
 P.report=()=>{const R=buildReport();window._rep=R;
-  return `<div class="bar"><select onchange="ST.rtype=this.value;render()">${[['monthly','月度考勤总表'],['late','迟到早退明细'],['ot','加班报表'],['absent','缺勤/请假/漏卡明细']].map(([k,n])=>`<option value="${k}" ${ST.rtype===k?'selected':''}>${n}</option>`).join('')}</select>${monthIn()}${deptSel()}${empSel()}<button class="btn" onclick="csv(window._rep.name+'_'+ST.month,window._rep.head,window._rep.rows)">⬇ 导出 Excel(CSV)</button><button class="btn g" onclick="print()">🖨 打印</button></div>
+  return `<div class="bar"><select onchange="ST.rtype=this.value;render()">${[['monthly','月度考勤总表'],['late','迟到早退明细'],['ot','加班报表'],['balance','假期余额表'],['absent','缺勤/请假/漏卡明细']].map(([k,n])=>`<option value="${k}" ${ST.rtype===k?'selected':''}>${n}</option>`).join('')}</select>${monthIn()}${deptSel()}${empSel()}<button class="btn" onclick="csv(window._rep.name+'_'+ST.month,window._rep.head,window._rep.rows)">⬇ 导出 Excel(CSV)</button><button class="btn g" onclick="print()">🖨 打印</button></div>
   <div class="card"><h3>${R.name} · ${ST.month}</h3><table><tr>${R.head.map(h=>`<th>${h}</th>`).join('')}</tr>${R.rows.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')||`<tr><td class="hint">这个月没有符合的记录</td></tr>`}</table></div>`};
 
 /* ===== 人力分析 ===== */
@@ -310,21 +333,22 @@ P.settings=()=>{const o=DB.office(),c=DB.cfg();
   return `<div class="two"><div class="card"><h3>办公室打卡范围</h3><p class="hint">员工只有在这个范围内，才能用手机定位打卡。</p><div class="f">
   <label>名称<input id="oName" value="${esc(o?o.name:'KL Office')}"></label><label>纬度<input id="oLat" value="${o?o.lat:''}"></label><label>经度<input id="oLng" value="${o?o.lng:''}"></label><label>多少米内可打卡<input id="oRad" type="number" value="${o?o.radius:150}"></label>
   <button class="btn g" onclick="useHere()">📍 用我现在的位置</button><button class="btn" onclick="saveOffice()">保存</button></div></div>
-  <div class="card"><h3>考勤规则</h3><div class="f"><label>迟到/早退宽限（分钟）<input id="gG" type="number" value="${c.grace}"></label><label>超过多少分钟才算加班<input id="gO" type="number" value="${c.otMin}"></label><label>加班费倍率<input id="gM" type="number" step="0.1" value="${c.otMult}"></label><label>星期六从哪一天开始算工作日（留空 = 星期六休息）<input id="gS" type="date" value="${c.satFrom||''}"></label><button class="btn" onclick="saveCfg()">保存</button></div>
+  <div class="card"><h3>考勤规则</h3><div class="f"><label>迟到/早退宽限（分钟）<input id="gG" type="number" value="${c.grace}"></label><label>超过多少分钟才算加班<input id="gO" type="number" value="${c.otMin}"></label><label>加班费倍率<input id="gM" type="number" step="0.1" value="${c.otMult}"></label><label>星期六从哪一天开始算工作日（留空 = 星期六休息）<input id="gS" type="date" value="${c.satFrom||''}"></label><label>年假天数（每年）<input id="gA" type="number" step="0.5" value="${c.annualDays??14}"></label><label>病假天数（每年）<input id="gD" type="number" step="0.5" value="${c.medDays??14}"></label><button class="btn" onclick="saveCfg()">保存</button></div>
   <hr style="border:0;border-top:1px solid var(--line);margin:18px 0"><h3>我的账号</h3><p class="hint">登录邮箱：${esc(me.email)}</p><button class="btn g" onclick="pwModal()">修改我的密码</button></div></div>`};
 function useHere(){navigator.geolocation.getCurrentPosition(p=>{$('oLat').value=p.coords.latitude;$('oLng').value=p.coords.longitude},e=>notify('拿不到位置，请允许浏览器定位'))}
 async function saveOffice(){const lat=parseFloat($('oLat').value),lng=parseFloat($('oLng').value);if(isNaN(lat)||isNaN(lng))return notify('请填写位置，或点"用我现在的位置"');try{await DB.setOffice({name:$('oName').value||'办公室',lat,lng,radius:Math.max(30,+$('oRad').value||150)});notify('已保存');render()}catch(e){notify(e.message)}}
-async function saveCfg(){try{await DB.saveCfg({grace:+$('gG').value||0,otMin:+$('gO').value||0,otMult:+$('gM').value||1.5,satFrom:$('gS').value||''});notify('已保存');render()}catch(e){notify(e.message)}}
+async function saveCfg(){try{await DB.saveCfg({grace:+$('gG').value||0,otMin:+$('gO').value||0,otMult:+$('gM').value||1.5,satFrom:$('gS').value||'',annualDays:+$('gA').value||0,medDays:+$('gD').value||0});notify('已保存');render()}catch(e){notify(e.message)}}
 
 /* ===== 员工管理（只有 HR） ===== */
 P.staff=()=>{if(!isHR())return '<div class="card deny">只有 HR 可以管理员工账号</div>';
   const all=DB.allEmployees();
   return `<div class="bar"><button class="btn" onclick="staffModal()">＋ 新增员工账号</button><span class="hint">新增后，把邮箱和临时密码告诉员工，员工就能登录。建议员工第一次登录后自己改密码。</span></div>
-  <div class="card"><table><tr><th>姓名</th><th>邮箱</th><th>部门</th><th>角色</th><th>直属主管</th><th>班次</th><th>打卡位置</th><th>时薪(RM)</th><th>状态</th><th></th></tr>`+
-  all.map(e=>`<tr><td>${av(e)}${esc(e.name)}</td><td>${esc(e.email)}</td><td>${esc(e.dept)}</td><td>${roleName[e.role]}</td><td>${esc(nm(e.managerId))}</td><td>${esc((DB.shifts().find(s=>s.id===e.shiftId)||{}).name||e.shiftId)}</td><td>${{office:'只能在公司',out_anywhere:'上班在公司，下班不限',anywhere:'上下班都不限'}[e.clockMode]||'只能在公司'}</td><td>${e.rate}</td><td>${e.active?'在职':'<span class="tag w">已停用</span>'}</td><td><button class="btn s g" onclick="staffModal('${e.id}')">编辑</button></td></tr>`).join('')+`</table></div>`};
+  <div class="card"><table><tr><th>工号</th><th>姓名</th><th>邮箱</th><th>部门</th><th>角色</th><th>直属主管</th><th>班次</th><th>打卡位置</th><th>时薪(RM)</th><th>状态</th><th></th></tr>`+
+  all.map(e=>`<tr><td>${esc(e.empNo||'—')}</td><td>${av(e)}${esc(e.name)}</td><td>${esc(e.email)}</td><td>${esc(e.dept)}</td><td>${roleName[e.role]}</td><td>${esc(nm(e.managerId))}</td><td>${esc((DB.shifts().find(s=>s.id===e.shiftId)||{}).name||e.shiftId)}</td><td>${{office:'只能在公司',out_anywhere:'上班在公司，下班不限',anywhere:'上下班都不限'}[e.clockMode]||'只能在公司'}</td><td>${e.rate}</td><td>${e.active?'在职':'<span class="tag w">已停用</span>'}</td><td><button class="btn s g" onclick="staffModal('${e.id}')">编辑</button></td></tr>`).join('')+`</table></div>`};
 function staffModal(id){const e=id?DB.emp(id):null,mg=DB.allEmployees().filter(x=>x.role!=='employee'&&x.id!==id);
   openModal(`<h3>${e?'编辑员工':'新增员工账号'}</h3><div class="f">
   <label>姓名<input id="sName" value="${e?esc(e.name):''}"></label>
+  <label>工号（员工编号，可不填）<input id="sNo" value="${e?esc(e.empNo):''}"></label>
   <label>头像照片（可不填）<span style="display:flex;gap:10px;align-items:center">${e?av(e):''}<input type="file" id="sPhoto" accept="image/*" style="flex:1">${e&&e.avatar?`<button type="button" class="btn s g" onclick="DB.setAvatar('${id}',null).then(()=>{closeModal();render()}).catch(x=>notify(x.message))">移除照片</button>`:''}</span></label>
   ${e?`<label>邮箱（不能改）<input value="${esc(e.email)}" disabled></label>`:`<label>登录邮箱<input id="sMail" type="email"></label><label>临时密码（至少8位）<input id="sPw" type="text" value="${Math.random().toString(36).slice(2,6)+Math.random().toString(36).slice(2,6).toUpperCase()+'7'}"></label>`}
   <label>部门<input id="sDept" value="${e?esc(e.dept):''}" list="deptList"><datalist id="deptList">${depts().map(d=>`<option value="${esc(d)}"></option>`).join('')}</datalist></label>
@@ -335,10 +359,10 @@ function staffModal(id){const e=id?DB.emp(id):null,mg=DB.allEmployees().filter(x
   <label>时薪 RM（算加班费用，只有 HR 看得到）<input id="sRate" type="number" step="0.5" value="${e?e.rate:0}"></label>
   ${e?`<label>状态<select id="sAct"><option value="1" ${e.active?'selected':''}>在职</option><option value="0" ${!e.active?'selected':''}>停用（不能再登录）</option></select></label>`:''}
   </div><p style="text-align:right">${e?`<button class="btn g" style="float:left" onclick="resetPw('${e.id}')">重设密码</button>`:''}<button class="btn g" onclick="closeModal()">取消</button> <button class="btn" onclick="saveStaff('${id||''}')">保存</button></p>`)}
-async function saveStaff(id){const o={name:$('sName').value.trim(),dept:$('sDept').value.trim(),role:$('sRole').value,managerId:$('sMgr').value,shiftId:$('sShift').value,rate:+$('sRate').value||0,clockMode:$('sMode').value};
+async function saveStaff(id){const o={name:$('sName').value.trim(),dept:$('sDept').value.trim(),role:$('sRole').value,managerId:$('sMgr').value,shiftId:$('sShift').value,rate:+$('sRate').value||0,clockMode:$('sMode').value,empNo:$('sNo').value.trim()};
   if(!o.name)return notify('请填写姓名');
   try{const f=$('sPhoto').files[0],photo=f?await DB.resizeImage(f):null;
-  if(id){o.active=$('sAct').value==='1';await DB.updateUser(id,o);if(photo)await DB.setAvatar(id,photo)}else{o.email=$('sMail').value.trim();o.password=$('sPw').value;const uid=await DB.createUser(o);if(o.clockMode!=='office')await DB.setClockMode(uid,o.clockMode);if(photo)await DB.setAvatar(uid,photo);notify('已创建。邮箱：'+o.email+'  临时密码：'+o.password)}closeModal();render()}catch(e){notify(e.message)}}
+  if(id){o.active=$('sAct').value==='1';await DB.updateUser(id,o);if(photo)await DB.setAvatar(id,photo)}else{o.email=$('sMail').value.trim();o.password=$('sPw').value;const uid=await DB.createUser(o);if(o.empNo||o.clockMode!=='office')await DB.updateUser(uid,Object.assign({},o,{active:true}));if(photo)await DB.setAvatar(uid,photo);notify('已创建。邮箱：'+o.email+'  临时密码：'+o.password)}closeModal();render()}catch(e){notify(e.message)}}
 function resetPw(id){closeModal();ask('重设密码','新密码（至少8位）',async p=>{if(!p||p.length<8)return notify('密码至少8位');try{await DB.setPassword(id,p);notify('已重设，请把新密码告诉员工')}catch(e){notify(e.message)}})}
 function pwModal(){ask('修改我的密码','新密码（至少8位）',async p=>{if(!p||p.length<8)return notify('密码至少8位');try{await DB.changeMyPassword(p);notify('密码已修改')}catch(e){notify(e.message)}})}
 async function showPhoto(id){try{const p=await DB.photo(id);openModal(`<h3>打卡自拍</h3><p style="text-align:center"><img src="${p}" style="max-width:100%;border-radius:12px"></p><p style="text-align:right"><button class="btn g" onclick="closeModal()">关闭</button></p>`)}catch(e){notify(e.message)}}
