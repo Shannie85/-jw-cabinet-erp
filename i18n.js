@@ -32,6 +32,9 @@ const EXACT={
 
 /* 2) 句子/词组：在一段文字里按"长的先换"替换 */
 const PH=[
+['不限位置','any location'],
+['上班请在公司打卡，下班可在任何地方','Clock in at the company; clock out from anywhere'],['上班要在公司范围内打卡，下班可以在任何地方打卡（系统会记录你打卡时的位置）。','Clock in within the company area; you can clock out from anywhere. Your location is recorded.'],['只能在公司范围内打卡','Company area only'],['上班要在公司，下班可以在任何地方','Clock in at the company, clock out anywhere'],['上班、下班都可以在任何地方','Clock in and out from anywhere'],['只能在公司','Company only'],['上班在公司，下班不限','In: company, Out: anywhere'],['上下班都不限','In and out: anywhere'],
+['星期六从哪一天开始算工作日（留空 = 星期六休息）','Saturday counts as a working day from (leave empty = Saturday is a rest day)'],
 ['你是外勤人员，可以在任何地方打卡（系统会记录你打卡时的位置）。','You are field staff and can clock in from anywhere. Your location is recorded when you clock in.'],['可以在任何地方打卡（外勤，如安装工、司机）','Can clock in from anywhere (field staff, e.g. installers, drivers)'],['在地图上查看打卡位置','View clock-in location on map'],['外勤','Field'],
 ['头像照片（可不填）','Profile photo (optional)'],['图片格式不对','Invalid image format'],
 ['日班','Day shift'],['早班','Early shift'],['晚班','Night shift'],['新班次','New shift'],
