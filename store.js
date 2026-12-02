@@ -16,7 +16,7 @@ const isOffDay=d=>{const w=dow(d);return w===0||(w===6&&!(S.cfg.satFrom&&d>=S.cf
 const prevWork=d=>{let x=addDays(d,-1);while(isOffDay(x))x=addDays(x,-1);return x};
 const PRESENT=['正常','迟到','早退','迟到早退','漏打卡','上班中','休息日出勤'];
 const stepName={pm:'待主管审批',hr:'待HR审批',ok:'已批准',no:'已拒绝'};
-let S={employees:[],shifts:[],schedule:{},records:[],requests:[],claims:[],claimTypes:null,memos:[],memoReads:{},salary:{},stat:{},payslips:[],audit:[],office:null,cfg:{grace:5,otMin:30,otMult:1.5,satFrom:'',annualTiers:[8,12,16],medTiers:[14,18,22],payDivisor:26,deductAbsent:true,deductUnpaid:true,deductLate:false,otMultRest:2}};
+let S={employees:[],shifts:[],schedule:{},records:[],requests:[],claims:[],claimTypes:null,memos:[],memoReads:{},salary:{},stat:{},payslips:[],audit:[],office:null,cfg:{grace:5,otMin:30,otMult:1.5,satFrom:'',annualTiers:[8,12,16],medTiers:[14,18,22],payDivisor:26,deductAbsent:true,deductUnpaid:true,deductLate:false,otMultRest:2,otAuto:true}};
 let idx={},meId=null;
 const must=({data,error})=>{if(error){const m=error.message||String(error);throw new Error(/duplicate key/.test(m)&&/email/.test(m)?'这个邮箱已经注册过了':/duplicate key/.test(m)&&/emp_no/.test(m)?'这个工号已经有人用了':m)}return data};
 const normT=t=>new Date(t).toISOString();
@@ -47,7 +47,7 @@ async function reload(){
   S.shifts=sh.map(s=>({id:s.id,name:s.name,start:s.start_time,end:s.end_time,color:s.color}));
   S.schedule={};so.forEach(o=>{(S.schedule[o.emp_id]=S.schedule[o.emp_id]||{})[o.work_date]=o.code});
   const st={};se.forEach(x=>st[x.key]=x.value);
-  S.office=st.office||null;S.cfg=Object.assign({grace:5,otMin:30,otMult:1.5,satFrom:'',annualTiers:[8,12,16],medTiers:[14,18,22],payDivisor:26,deductAbsent:true,deductUnpaid:true,deductLate:false,otMultRest:2},st.cfg||{});if(!Array.isArray(S.cfg.annualTiers)||S.cfg.annualTiers.length<3)S.cfg.annualTiers=[8,12,16];if(!Array.isArray(S.cfg.medTiers)||S.cfg.medTiers.length<3)S.cfg.medTiers=[14,18,22];
+  S.office=st.office||null;S.cfg=Object.assign({grace:5,otMin:30,otMult:1.5,satFrom:'',annualTiers:[8,12,16],medTiers:[14,18,22],payDivisor:26,deductAbsent:true,deductUnpaid:true,deductLate:false,otMultRest:2,otAuto:true},st.cfg||{});if(!Array.isArray(S.cfg.annualTiers)||S.cfg.annualTiers.length<3)S.cfg.annualTiers=[8,12,16];if(!Array.isArray(S.cfg.medTiers)||S.cfg.medTiers.length<3)S.cfg.medTiers=[14,18,22];
   S.records=pu.map(r=>({id:r.id,empId:r.emp_id,type:r.type,t:normT(r.t),method:r.method,dist:r.dist,face:r.face,hasPhoto:r.has_photo,lat:r.lat==null?null:+r.lat,lng:r.lng==null?null:+r.lng,source:r.source,byId:r.by_id,note:r.note}));
   S.requests=rq.map(q=>({id:q.id,type:q.type,empId:q.emp_id,date:q.date,to:q.to_date||q.date,days:q.days,kind:q.kind,hours:q.hours==null?null:+q.hours,ptype:q.ptype,time:q.time,reason:q.reason,status:q.status,history:q.history||[],created:q.created_at,attachCount:q.attach_count||0}));
   S.audit=au.map(a=>({id:a.id,t:a.t,byId:a.by_id,action:a.action,detail:a.detail}));
@@ -183,7 +183,7 @@ function calcPayslip(empId,month){
   const days=monthDays(month),daily=sp.basic/div,hourly=(e&&e.rate>0)?e.rate:sp.basic/(div*8);
   let absent=0,unpaid=0,lateMin=0,otN=0,otR=0;
   days.forEach(d=>{const s=summary(empId,d);if(s.status==='缺勤')absent++;if(s.status==='请假'&&s.leave&&['无薪假','无薪缺席'].includes(s.leave.kind))unpaid++;if(s.late)lateMin+=s.late;
-    if(s.otOk){if(s.status==='休息日出勤')otR+=s.otOk;else otN+=s.otOk}});
+    const ot=cfg.otAuto===false?s.otOk:s.otRaw;if(ot){if(s.status==='休息日出勤')otR+=ot;else otN+=ot}});
   const notes=[],earn=[],ded=[],employer=[];
   if(!(sp.basic>0))notes.push('还没有设定基本月薪');
   earn.push({k:'basic',name:'基本薪水',amount:r2(sp.basic)});
