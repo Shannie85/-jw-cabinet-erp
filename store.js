@@ -16,7 +16,7 @@ const isOffDay=d=>{const w=dow(d);return w===0||(w===6&&!(S.cfg.satFrom&&d>=S.cf
 const prevWork=d=>{let x=addDays(d,-1);while(isOffDay(x))x=addDays(x,-1);return x};
 const PRESENT=['正常','迟到','早退','迟到早退','漏打卡','上班中','休息日出勤'];
 const stepName={pm:'待主管审批',hr:'待HR审批',ok:'已批准',no:'已拒绝'};
-let S={employees:[],shifts:[],schedule:{},records:[],requests:[],claims:[],claimTypes:null,memos:[],memoReads:{},salary:{},stat:{},payslips:[],audit:[],office:null,cfg:{grace:5,otMin:30,otMult:1.5,satFrom:'',annualTiers:[8,12,16],medTiers:[14,18,22],payDivisor:26,deductAbsent:true,deductUnpaid:true,deductLate:false,otMultRest:2,otAuto:true}};
+let S={employees:[],shifts:[],schedule:{},records:[],requests:[],claims:[],claimTypes:null,memos:[],memoReads:{},salary:{},stat:{},payslips:[],audit:[],office:null,cfg:{grace:5,otMin:30,otMult:1.5,satFrom:'',annualTiers:[8,12,16],medTiers:[14,18,22],payDivisor:26,deductAbsent:true,deductUnpaid:true,deductLate:false,otMultRest:2,otAuto:true,epfEe:11,epfEr:13,epfErSpecial:[],epfErSpecialPct:19}};
 let idx={},meId=null;
 const must=({data,error})=>{if(error){const m=error.message||String(error);throw new Error(/duplicate key/.test(m)&&/email/.test(m)?'这个邮箱已经注册过了':/duplicate key/.test(m)&&/emp_no/.test(m)?'这个工号已经有人用了':m)}return data};
 const normT=t=>new Date(t).toISOString();
@@ -47,7 +47,7 @@ async function reload(){
   S.shifts=sh.map(s=>({id:s.id,name:s.name,start:s.start_time,end:s.end_time,color:s.color}));
   S.schedule={};so.forEach(o=>{(S.schedule[o.emp_id]=S.schedule[o.emp_id]||{})[o.work_date]=o.code});
   const st={};se.forEach(x=>st[x.key]=x.value);
-  S.office=st.office||null;S.cfg=Object.assign({grace:5,otMin:30,otMult:1.5,satFrom:'',annualTiers:[8,12,16],medTiers:[14,18,22],payDivisor:26,deductAbsent:true,deductUnpaid:true,deductLate:false,otMultRest:2,otAuto:true},st.cfg||{});if(!Array.isArray(S.cfg.annualTiers)||S.cfg.annualTiers.length<3)S.cfg.annualTiers=[8,12,16];if(!Array.isArray(S.cfg.medTiers)||S.cfg.medTiers.length<3)S.cfg.medTiers=[14,18,22];
+  S.office=st.office||null;S.cfg=Object.assign({grace:5,otMin:30,otMult:1.5,satFrom:'',annualTiers:[8,12,16],medTiers:[14,18,22],payDivisor:26,deductAbsent:true,deductUnpaid:true,deductLate:false,otMultRest:2,otAuto:true,epfEe:11,epfEr:13,epfErSpecial:[],epfErSpecialPct:19},st.cfg||{});if(!Array.isArray(S.cfg.annualTiers)||S.cfg.annualTiers.length<3)S.cfg.annualTiers=[8,12,16];if(!Array.isArray(S.cfg.medTiers)||S.cfg.medTiers.length<3)S.cfg.medTiers=[14,18,22];
   S.records=pu.map(r=>({id:r.id,empId:r.emp_id,type:r.type,t:normT(r.t),method:r.method,dist:r.dist,face:r.face,hasPhoto:r.has_photo,lat:r.lat==null?null:+r.lat,lng:r.lng==null?null:+r.lng,source:r.source,byId:r.by_id,note:r.note}));
   S.requests=rq.map(q=>({id:q.id,type:q.type,empId:q.emp_id,date:q.date,to:q.to_date||q.date,days:q.days,kind:q.kind,hours:q.hours==null?null:+q.hours,ptype:q.ptype,time:q.time,reason:q.reason,status:q.status,history:q.history||[],created:q.created_at,attachCount:q.attach_count||0}));
   S.audit=au.map(a=>({id:a.id,t:a.t,byId:a.by_id,action:a.action,detail:a.detail}));
@@ -195,7 +195,10 @@ function calcPayslip(empId,month){
   if(dUnp>0)ded.push({k:'unpaid',name:'无薪假扣款',amount:dUnp,note:`${unpaid} 天`});
   if(dLate>0)ded.push({k:'late',name:'迟到扣款',amount:dLate,note:`${lateMin} 分钟`});
   const wage=r2(sp.basic+(sp.allowances||[]).reduce((a,x)=>a+(+x.amount||0),0)+otPay-dAbs-dUnp-dLate);
-  [['epf','EPF',sp.epfOn],['socso','SOCSO',sp.socsoOn],['eis','EIS',sp.eisOn]].forEach(([k,name,on])=>{if(!on)return;const x=statLookup(k,wage);
+  [['epf','EPF',sp.epfOn],['socso','SOCSO',sp.socsoOn],['eis','EIS',sp.eisOn]].forEach(([k,name,on])=>{if(!on)return;
+    if(k==='epf'){const erPct=(cfg.epfErSpecial||[]).includes(empId)?+cfg.epfErSpecialPct||0:+cfg.epfEr;const up=p=>Math.ceil(Math.round(wage*p)/100-1e-9);
+      const ee=up(+cfg.epfEe),er=up(erPct);if(ee>0)ded.push({k,name:'EPF（员工）',amount:ee,note:`${cfg.epfEe}% × RM ${wage.toFixed(2)}，进位到整数`});if(er>0)employer.push({k,name:'EPF（公司缴纳）',amount:er,note:`${erPct}%`});return}
+    const x=statLookup(k,wage);
     if(x.missing){notes.push(`还没有上传 ${name} 缴费表，${name} 暂时没有扣`);return}
     if(x.outOfRange){notes.push(`工资 RM ${wage.toFixed(2)} 超出 ${name} 缴费表的范围，请手动填写 ${name}`);return}
     if(x.employee)ded.push({k,name:`${name}（员工）`,amount:r2(x.employee)});if(x.employer)employer.push({k,name:`${name}（公司缴纳）`,amount:r2(x.employer)})});

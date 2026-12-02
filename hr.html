@@ -366,10 +366,15 @@ function rulesTab(){const c=DB.cfg();
   <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="rAbs" style="width:auto" ${c.deductAbsent?'checked':''}> 缺勤（没打卡也没请假）要扣当天日薪</label>
   <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="rUnp" style="width:auto" ${c.deductUnpaid?'checked':''}> 无薪假、无薪缺席要扣当天日薪</label>
   <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="rOtA" style="width:auto" ${c.otAuto!==false?'checked':''}> 加班费直接按打卡时间自动算（不用等加班申请批准）</label>
+  <label>EPF 员工扣 %<input id="rEe" type="number" step="0.1" value="${c.epfEe}"></label>
+  <label>EPF 公司出 %（一般员工）<input id="rEr" type="number" step="0.1" value="${c.epfEr}"></label>
+  <label>EPF 公司出 %（特别比例的员工）<input id="rErS" type="number" step="0.1" value="${c.epfErSpecialPct}"></label>
+  <div class="hint">套用特别比例的员工：</div>
+  <div style="display:flex;flex-wrap:wrap;gap:4px 14px">${DB.employees().map(e=>`<label style="display:flex;gap:5px;align-items:center;color:var(--ink)"><input type="checkbox" class="rSp" value="${e.id}" style="width:auto" ${(c.epfErSpecial||[]).includes(e.id)?'checked':''}> ${esc(e.name)}</label>`).join('')}</div>
   <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="rLate" style="width:auto" ${c.deductLate?'checked':''}> 迟到要按分钟扣钱</label>
   <p class="hint">小时工资 = 基本月薪 ÷ 天数 ÷ 8（如果在「员工管理」里填了某人的时薪，就用他的时薪）。日薪 = 基本月薪 ÷ 天数。公共假期的加班倍数目前没有单独处理，请在草稿里手动调整。</p>
   <button class="btn" onclick="saveRules()">保存</button></div></div>`}
-async function saveRules(){try{await DB.saveCfg({payDivisor:+$('rDiv').value||26,otMult:+$('rOt').value||1.5,otMultRest:+$('rOtR').value||2,deductAbsent:$('rAbs').checked,deductUnpaid:$('rUnp').checked,deductLate:$('rLate').checked,otAuto:$('rOtA').checked});render();notify('已保存')}catch(e){notify(e.message)}}
+async function saveRules(){try{await DB.saveCfg({payDivisor:+$('rDiv').value||26,otMult:+$('rOt').value||1.5,otMultRest:+$('rOtR').value||2,deductAbsent:$('rAbs').checked,deductUnpaid:$('rUnp').checked,deductLate:$('rLate').checked,otAuto:$('rOtA').checked,epfEe:+$('rEe').value||0,epfEr:+$('rEr').value||0,epfErSpecialPct:+$('rErS').value||0,epfErSpecial:[...document.querySelectorAll('.rSp:checked')].map(x=>x.value)});render();notify('已保存')}catch(e){notify(e.message)}}
 
 /* ===== 通告管理（只有 HR） ===== */
 ST.mfiles=[];
